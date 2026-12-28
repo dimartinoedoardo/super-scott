@@ -83,11 +83,12 @@
   const muovi = e => { [M.x, M.y] = pt(e); M.t = performance.now(); };
   addEventListener('pointermove', e => { muovi(e); const q = over(M.x, M.y); if (!q || q.i === undefined) return; if (MENU[G.scr]) G.m = q.i; else if (G.scr === 'map') G.sel = q.i; });
   addEventListener('mousedown', e => { // mousedown e non pointerdown: arriva per ogni pulsante, anche se un altro è già premuto
-    muovi(e); Sound.init(); USO.pad = false; const k = 'Mouse' + e.button; if (e.button === 1) e.preventDefault(); if (e.button > 2) return;
+    muovi(e); Sound.init(); USO.pad = false; const k = 'Mouse' + e.button; if (e.button === 1 || e.button > 2) e.preventDefault();
     if (G.scr === 'keys' && G.asc) return ascolta(2, k); if (G.scr === 'play') { premi(k); return; } if (e.button !== 0) return;
     const q = over(M.x, M.y); if (q) { if (q.f) return q.f(); if (MENU[G.scr]) G.m = q.i; if (G.scr === 'map') G.sel = q.i; menuKey('Enter'); } else if (['card', 'end', 'credits'].includes(G.scr)) menuKey('Enter');
   });
-  addEventListener('mouseup', e => { K['Mouse' + e.button] = 0; });
+  addEventListener('mouseup', e => { K['Mouse' + e.button] = 0; if (e.button > 2) e.preventDefault(); }); // i tasti laterali farebbero "indietro" e "avanti" nel browser
+  addEventListener('auxclick', e => { if (e.button > 2) e.preventDefault(); });
   addEventListener('contextmenu', e => e.preventDefault());
 
   // ---------- pezzi comuni ----------

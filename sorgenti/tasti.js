@@ -6,7 +6,7 @@ const BASE = {
 };
 const copiaTasti = t => JSON.parse(JSON.stringify(t));
 let TASTI = copiaTasti(BASE), LETTERE = {}; // LETTERE = scritta vera dei tasti scelti, che cambia con la lingua della tastiera
-const NOMITASTI = { Space: 'SPAZIO', ShiftLeft: 'SHIFT', ShiftRight: 'SHIFT', Enter: 'INVIO', NumpadEnter: 'INVIO', Tab: 'TAB', Backspace: 'CANC', Delete: 'CANC', ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓', Mouse0: 'CLIC', Mouse1: 'ROTELLA', Mouse2: 'DESTRO', Home: 'HOME', End: 'FINE', PageUp: 'PAG\u00a0SU', PageDown: 'PAG\u00a0GIÙ', Insert: 'INS' };
+const NOMITASTI = { Space: 'SPAZIO', ShiftLeft: 'SHIFT', ShiftRight: 'SHIFT', Enter: 'INVIO', NumpadEnter: 'INVIO', Tab: 'TAB', Backspace: 'CANC', Delete: 'CANC', ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓', Mouse0: 'CLIC', Mouse1: 'ROTELLA', Mouse2: 'DESTRO', Mouse3: 'LATO\u00a01', Mouse4: 'LATO\u00a02', Home: 'HOME', End: 'FINE', PageUp: 'PAG\u00a0SU', PageDown: 'PAG\u00a0GIÙ', Insert: 'INS' };
 const NOMIPAD = ['(A)', '(B)', '(X)', '(Y)', 'LB', 'RB', 'LT', 'RT', 'VIEW', 'START', 'L3', 'R3', '↑', '↓', '←', '→', 'HOME'];
 const nomeTasto = k => NOMITASTI[k] || LETTERE[k] || (/^Key[A-Z]$/.test(k) ? k[3] : /^Digit\d$/.test(k) ? k[5] : /^Numpad\d$/.test(k) ? 'NUM\u00a0' + k[6] : k.replace(/^Numpad/, 'NUM\u00a0').toUpperCase().slice(0, 9)), nomePad = i => NOMIPAD[i] || 'P' + (i + 1);
 const azioneDi = k => { for (const a in TASTI) if (TASTI[a].slice(0, 3).includes(k)) return a; return ''; }, nomeAzione = a => AZ.find(q => q[0] === a)[1];

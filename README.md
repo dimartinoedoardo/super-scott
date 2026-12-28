@@ -28,7 +28,7 @@ Gioco di piattaforme a fumetti che si gioca nel browser, senza installare niente
 | Tutto schermo, senza barra del browser | `T`, oppure la voce nel menu e nella pausa | | |
 | Audio | `M` | | |
 
-Questi sono i tasti di partenza: si cambiano tutti, mouse e controller compresi, dalla voce **Tasti** del menu o della pausa. In acqua si nuota in tutte le direzioni. Dal titolo si aprono il manuale e un allenamento di dieci prove. I livelli sbloccati restano salvati nel browser che stai usando.
+Questi sono i tasti di partenza: si cambiano tutti, mouse (anche i pulsanti laterali) e controller compresi, dalla voce **Tasti** del menu o della pausa. In acqua si nuota in tutte le direzioni. Dal titolo si aprono il manuale e un allenamento di dieci prove. I livelli sbloccati restano salvati nel browser che stai usando.
 
 Serve un computer con tastiera o controller: non ci sono comandi per lo schermo del telefono.
 
