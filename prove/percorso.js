@@ -96,7 +96,7 @@ await w(1100);
   await T('allenamento',scr,'play');
   await p.evaluate(()=>{GIOCO.w.hurt(100)});
   await p.waitForFunction(()=>GIOCO.w.state==='play',null,{timeout:4000});
-  await T('in allenamento le vite non finiscono',ev(()=>GIOCO.w.lives),3);
+  await T('in allenamento le vite non finiscono',ev(()=>GIOCO.w.lives===CFG.LIVES),true);
   await k.down('ArrowRight');
   await p.waitForFunction(()=>GIOCO.w.lesson===1,null,{timeout:5000});
   await k.down('Shift');

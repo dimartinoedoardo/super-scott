@@ -5,6 +5,7 @@
   "description": "Super Scott, gioco di piattaforme a fumetti nel browser",
   "scripts": {
     "build": "node costruisci.js",
+    "difficolta": "node prove/difficolta.js",
     "test": "node prove/tutte.js",
     "prove:browser": "node costruisci.js && node prove/tutte-browser.js"
   },

@@ -132,7 +132,7 @@ class World {
   respawn() {
     const p = this.p; Object.assign(p, { ...this.spawnPt, vx: 0, vy: 0, hp: CFG.HP, st: CFG.STAMINA, tired: false, inv: 2.2, weapon: null, armor: false, wind: 0, red: 0, purple: 0, slow: 0, ink: 0, glasses: 0, torch: 0, rolling: 0, face: 1, buf: 0 });
     this.shots = []; this.warns = []; this.vulcane = null; this.state = 'play'; this.safe = { ...this.spawnPt };
-    if (this.inArena) { this.inArena = false; this.boss = null; this.enemies = this.enemies.filter(e => !e.summoned); this.setGate(this.L.gate2, 0); }
+    if (this.inArena) { this.inArena = false; if (this.boss) this.bossHp = this.boss.hp; this.boss = null; this.enemies = this.enemies.filter(e => !e.summoned); this.setGate(this.L.gate2, 0); }
   }
   setGate(x, v) { for (let y = this.zone === 'sotto' ? 1 : 0; y < this.L.base; y++) this.grid[y * this.W + x] = v; }
   kill(e, how) {
@@ -226,7 +226,7 @@ class World {
     }
     if (inp.diceP && p.dice > 0 && !p.rolling) { p.dice--; p.rolling = CFG.T.dice; this.did.dice = true; this.snd('dice'); }
     if (p.rolling > 0) { p.rolling = Math.max(0, p.rolling - dt); if (p.rolling === 0) this.give(randomPower(this.zone)); }
-    if (inp.torchP && p.torches > 0 && p.torch <= 0) { p.torches--; p.torch = CFG.T.torch; this.text('TALPE ACCECATE!', cx(p), p.y - 24, '#ffb23e'); this.snd('torch'); }
+    if (inp.torchP && p.torches > 0 && p.torch <= 0) { p.torches--; p.torch = CFG.T.torch; p.accese = (p.accese || 0) + 1; this.text('TALPE ACCECATE!', cx(p), p.y - 24, '#ffb23e'); this.snd('torch'); }
     if (!this.cpHit && cx(p) > (this.L.cp + 1.5) * TL) { this.cpHit = true; this.setSpawn(this.L.cp + 1.5); }
   }
   setSpawn(col) { this.spawnPt = { x: col * TL, y: (this.water ? 8 : this.L.tops[Math.floor(col)]) * TL - 50 }; this.text('CHECKPOINT!', cx(this.p), this.p.y - 40, '#8dff7a', 28); this.snd('check'); }
@@ -377,6 +377,10 @@ class World {
       else { s.x += s.vx * dt; s.y += s.vy * dt; if (s.type !== 'sub' && s.t > 0.08 && this.solidAt(s.x, s.y)) s.life = 0; }
       if (s.type === 'rock' && s.life <= 0) { this.shake = 0.35; this.boom(s.x, s.y, 80); this.snd('rock'); }
       const v = this.vulcane; if (v && s.type !== 'sub' && s.type !== 'rock' && Math.min(Math.hypot(s.x - v.x, s.y - v.y + 50), Math.hypot(s.x - cx(p), s.y - cy(p))) < 115) { s.life = 0; this.puff(s.x, s.y, 4, '#ffb23e'); }
+      const o = this.boss; if (s.type === 'bowl' && o) { // gomitolo: chi ci salta sopra lo rimanda al gatto
+        if (s.back) { if (hit({ x: s.x - s.r, y: s.y - s.r, w: s.r * 2, h: s.r * 2 }, o) && !['tired', 'hit'].includes(o.st)) { s.life = 0; this.boom(s.x, s.y, 60); this.bossStun(o, 'CENTRO!'); } if (s.life > 0) continue; }
+        else if (p.vy > 40 && p.y + p.h < s.y + 8 && p.y + p.h > s.y - s.r - 10 && Math.abs(cx(p) - s.x) < s.r + 28) { s.back = true; s.life = 5; s.vx = (Math.sign(cx(o) - s.x) || 1) * 640; this.bounce(); this.text('RIMANDATO!', s.x, s.y - 40, '#ffe14d', 26); this.snd('stomp'); continue; }
+      }
       const nx = clamp(s.x, p.x + 6, p.x + p.w - 6), ny = clamp(s.y, p.y + 4, p.y + p.h - 2), rx = s.hw || s.r;
       if (s.life > 0 && Math.abs(nx - s.x) < rx && Math.hypot((nx - s.x) * s.r / rx, ny - s.y) < s.r) {
         if (s.ink) { if (p.inv <= 0) { p.ink = s.ink; this.text('SPLAT!', cx(p), p.y - 20, '#b08cff'); this.snd('ink'); s.life = 0; } }
@@ -404,7 +408,7 @@ class World {
       }
       const o = this.boss; if (o && !o.dead && s.life > 0 && hit(b, o) && !(s.hitl && s.hitl.includes(o))) {
         if (s.hitl) s.hitl.push(o); else s.life = 0;
-        if (o.st !== 'tired' && o.st !== 'intro') { o.wear = (o.wear || 0) + this.power(); if (o.wear >= 3) { o.wear -= 3; o.count++; this.text('SI STANCA!', cx(o), o.y - 16, '#fff', 22); } }
+        if (!['tired', 'intro', 'hit'].includes(o.st)) { o.wear += this.power(); if (o.wear >= 4) { o.corre = false; this.bossStun(o, 'STORDITO!'); } } // quattro colpi d'arma valgono uno stordimento
         this.boom(s.x, s.y, 30); this.snd('stomp');
       }
       if (s.life <= 0 && s.type === 'fire') this.puff(s.x, s.y, 3, '#ff9a3e');
@@ -455,9 +459,7 @@ class World {
   stepArena(dt) {
     const L = this.L, p = this.p; if (L.lessons) return this.stepLessons();
     if (!this.inArena && !this.bossDead && this.gateOpen && p.x > (L.arena + 2.2) * TL) {
-      this.inArena = true; this.setGate(L.gate2, 5); const d = BOSS[L.boss], fy = L.base * TL;
-      this.boss = { type: L.boss, x: (L.arena + 20) * TL, y: this.water ? 6 * TL : fy - d.h, w: d.w, h: d.h, hp: CFG.BOSS_HP[this.idx], max: CFG.BOSS_HP[this.idx], st: 'intro', t: 0, count: 0, dir: -1, vy: 0, last: '', phase: 0, fy };
-      this.snd('boss'); this.shake = 0.5;
+      this.startBoss();
     }
     if (this.boss) this.stepBoss(this.boss, dt);
     for (const w of this.warns) {
@@ -467,78 +469,5 @@ class World {
     }
     this.warns = this.warns.filter(w => w.t < w.life);
     if (this.bossDead) { this.bossT += dt; if (this.bossT > 3) { this.state = 'complete'; this.snd('win'); } }
-  }
-  bossGo(b, st) { b.st = st; b.t = 0; b.n = 0; }
-  bossNext(b) {
-    if (b.count >= CFG.ATTACKS) { b.count = 0; b.wear = 0; this.bossGo(b, 'tired'); this.text('È STANCO! SALTAGLI IN TESTA!', cx(b), b.y - 40, '#8dff7a', 28); this.snd('tired'); return; }
-    const al = this.enemies.filter(e => e.summoned && !e.dead), hard = this.hard; let l;
-    if (b.type === 'gatto') l = ['bowl', 'bolt', ...(al.length < 2 ? ['summon'] : []), ...(hard ? ['car', 'car'] : [])];
-    else if (b.type === 'talpa') l = ['shot', 'shot', 'dirt', ...(al.length < 2 ? ['summon'] : []), ...(hard ? ['drill', 'drill'] : [])];
-    else l = ['swallow', 'swallow', ...(al.length < 3 ? ['summon'] : []), ...(hard ? ['subs', 'subs'] : [])];
-    const o = l.filter(a => a !== b.last); const a = pick(o.length ? o : l); b.last = a; b.count++; this.bossGo(b, a);
-  }
-  stepBoss(b, dt) {
-    const p = this.p, dx = cx(p) - cx(b), A = this.L.arena * TL, x0 = A + 20, x1 = A + 27 * TL - b.w - 20, D = CFG.DMG, h = this.hard ? 1.2 : 1;
-    b.t += dt; b.phase += dt * 5; b.hurtT = Math.max(0, (b.hurtT || 0) - dt);
-    const face = () => { b.dir = Math.sign(dx) || 1; }, idle = () => { this.bossGo(b, 'idle'); b.wait = rnd(0.7, 1.1) / h; };
-    const toGround = () => { if (!this.water) { b.vy += CFG.GRAV * dt; b.y = Math.min(b.y + b.vy * dt, b.fy - b.h); if (b.y >= b.fy - b.h) b.vy = 0; } };
-    const alive = this.enemies.filter(e => e.summoned && !e.dead);
-    switch (b.st) {
-      case 'intro': face(); toGround(); if (b.t > 1.8) idle(); break;
-      case 'idle':
-        face(); toGround();
-        if (this.water) { const ty = clamp(cy(p) - b.h / 2 + Math.sin(b.t * 2) * 60, 2 * TL, 9 * TL), tx = dx > 0 ? x0 : x1; b.x += clamp(tx - b.x, -260 * dt, 260 * dt); b.y += clamp(ty - b.y, -120 * dt, 120 * dt); }
-        else if (Math.abs(dx) < 300) b.x = clamp(b.x - b.dir * 90 * dt, x0, x1); else b.x = clamp(b.x + b.dir * 50 * dt, x0, x1);
-        if (b.t > b.wait) this.bossNext(b); break;
-      case 'tired': toGround(); if (!this.water && b.t < 0.8) { const g = clamp(b.x, A + 9 * TL, A + 18 * TL - b.w); if (!b.n) { b.n = 1; b.vy = g === b.x ? 0 : -520; } b.x += clamp(g - b.x, -700 * dt, 700 * dt); } if (this.water) b.y += (7 * TL - b.y) * dt; if (b.t > CFG.T.tired) idle(); break;
-      case 'hit': toGround(); if (b.t > 0.9) idle(); break;
-      case 'bowl': face(); toGround(); { const n = this.hard ? 2 : 1; if (b.n < n && b.t > 0.65 + b.n * 0.75) { b.n++; this.shot('bowl', cx(b) + b.dir * 60, b.fy - 28, b.dir * 360 * h, 0, { r: 26, dmg: D.bowl, roll: true, life: 5 }); this.snd('bowl'); } if (b.t > 0.65 + n * 0.75 + 0.3) idle(); } break;
-      case 'bolt': face(); toGround(); if (!b.n) { b.n = 1; const n = this.hard ? 5 : 3; for (let i = 0; i < n; i++) this.warns.push({ k: 'bolt', x: i ? rnd(A + 90, A + 26 * TL) : cx(p), t: -i * 0.22, at: 1.1, life: 1.45 }); this.snd('warn'); } if (b.t > 2.3) idle(); break;
-      case 'summon':
-        face(); toGround();
-        if (!b.n && b.t > 0.8) {
-          b.n = 1; this.snd('summon');
-          if (b.type === 'gatto') for (let i = alive.length; i < 2; i++) { const x = i ? A + 25 * TL : A + 90; this.spawn('cat', x, b.fy - 80, false, { summoned: true, cd: 1 }); this.puff(x, b.fy - 80, 8, '#c79bff'); }
-          else if (b.type === 'talpa') for (let i = alive.length; i < 2; i++) { const x = A + (i ? 22 : 5) * TL + rnd(-60, 60); this.spawn('moleT', x, b.fy, false, { summoned: true }); }
-          else { const kinds = ['shark', 'fish', 'squid'].filter(k => !alive.some(e => e.type === k)); for (const k of kinds.slice(0, this.hard ? 2 : 1)) { const x = A + (dx > 0 ? 18 : 8) * TL; this.spawn(k, x, rnd(3, 10) * TL, true, { summoned: true, cd: 1.5 }); this.puff(x, 6 * TL, 6, '#bff'); } }
-          // una torcia per la seconda ondata di talpe
-          if (b.type === 'talpa' && !this.p.torches && !this.items.some(i => i.type === 'torch')) this.addItem('torch', A + 13 * TL, b.fy - 24);
-        }
-        if (b.t > 1.4) idle(); break;
-      case 'car': case 'drill': {
-        const w = b.st === 'car' ? 1.0 : 1.15; if (b.t < w) { face(); toGround(); if (!b.n) { b.n = 1; this.snd(b.st === 'car' ? 'honk' : 'drill'); } break; }
-        b.x += b.dir * (b.st === 'car' ? 560 : 610) * dt;
-        const z = { x: b.x + 14, y: b.fy - 84, w: b.w - 28, h: 84 };
-        if (hit(z, p)) this.hurt(b.st === 'car' ? D.car : D.drill, { from: cx(b) });
-        if (b.x < x0 || b.x > x1) { b.x = clamp(b.x, x0, x1); this.shake = 0.3; this.snd('rock'); this.puff(cx(b), b.fy, 8, '#cdbfae'); idle(); }
-        break;
-      }
-      case 'shot':
-        face(); if (b.t < 0.9) { toGround(); break; }
-        if (!b.n) { b.n = 1; b.vy = -760; b.tx = cx(p); this.warns.push({ k: 'mark', x: b.tx, t: 0, life: 1.45 }); }
-        toGround(); if (b.n === 1 && b.t > 1.22) { b.n = 2; this.lob('rock', cx(b), b.y - 30, b.tx, b.fy, 1.1, 1100, { r: 38, dmg: D.rock }); this.snd('throw'); }
-        if (b.t > 2.1) idle(); break;
-      case 'dirt': face(); toGround(); if (b.n < 3 && b.t > 0.5 + b.n * 0.32) { b.n++; this.lob('dirt', cx(b), b.y + 20, cx(p) + (b.n - 2) * 110, cy(p), 0.95, 1000, { dmg: D.dirt, r: 15 }); this.snd('throw'); } if (b.t > 1.8) idle(); break;
-      case 'swallow': {
-        const w = 1.5 / h;
-        if (!b.n) { b.n = 1; b.z = { x: clamp(cx(p) - 230, A, A + 27 * TL - 460), y: clamp(cy(p) - 125, TL, 13 * TL - 250), w: 460, h: 250 }; this.warns.push({ k: 'zone', ...b.z, t: 0, life: w + 0.35, at: w }); this.snd('danger'); face(); }
-        const sx = b.dir > 0 ? b.z.x - b.w - 60 : b.z.x + b.z.w + 60;
-        if (b.t < w) { b.x += (clamp(sx, x0 - 200, x1 + 200) - b.x) * Math.min(1, dt * 4); b.y += (b.z.y + b.z.h / 2 - b.h / 2 - b.y) * Math.min(1, dt * 4); }
-        else { if (b.n === 1) { b.n = 2; this.snd('bite'); this.shake = 0.4; if (hit(b.z, { x: p.x + 14, y: p.y + 14, w: p.w - 28, h: p.h - 28 })) { this.text('GNAM!', cx(p), p.y - 20, '#ff5a4d', 60); this.p.eaten = true; this.die(); return; } } b.x += b.dir * 1500 * dt * (b.t < w + 0.33 ? 1 : 0); }
-        if (b.t > w + 0.7) { b.x = clamp(b.x, x0, x1); idle(); } break;
-      }
-      case 'subs': face(); if (b.n < 3 && b.t > 0.9 + b.n * 0.55) { const s = -Math.sign(b.dir), L = b.n ? b.ys : (b.ys = []); let y = b.n === 1 ? cy(p) : rnd(2.7, 12) * TL; for (let i = 0; b.n === 2 && i < 40 && L.some(q => Math.abs(q - y) < 3.2 * TL); i++) y = rnd(2.7, 12.4) * TL; if (b.n === 2 && L.some(q => Math.abs(q - y) < 3.2 * TL)) y = L[0]; L.push(y); b.n++; /* il terzo non chiude mai il varco fra i primi due */ this.shot('sub', s > 0 ? A + 27 * TL + 40 : A - 40, y, -s * 330, 0, { dmg: D.sub, r: 24, hw: 48, life: 5 }); this.snd('sub'); } if (b.t > 2.9) idle(); break;
-    }
-    // contatto e colpi in testa
-    const box = this.water ? b : { x: b.x + 8, y: b.y + (b.st === 'tired' ? 26 : 0), w: b.w - 16, h: b.h - (b.st === 'tired' ? 26 : 0) };
-    if (b.st === 'tired' && (this.stompable(box, 44) || (this.water && p.vy > 20 && hit(p, box) && cy(p) < cy(b) - 10))) {
-      b.hp = Math.max(0, b.hp - this.power()); this.bounce(true); if (this.water) p.vy = -420; b.hurtT = 0.6; this.boom(cx(b), b.y, 90); this.text(this.vulcane ? 'DOPPIO SBAM!' : 'SBAM!', cx(b), b.y - 30, '#ffe14d', 44); this.snd('bosshit'); this.shake = 0.4; this.bossGo(b, 'hit'); p.inv = Math.max(p.inv, 1);
-      if (b.hp <= 0) {
-        b.dead = true; for (let i = 0; i < 9; i++) { this.boom(b.x + rnd(b.w), b.y + rnd(b.h), 80); this.puff(b.x + rnd(b.w), b.y + rnd(b.h), 6); }
-        this.boss = null; this.bossDead = true; this.bossT = 0; this.shots = []; this.warns = []; for (const e of this.enemies) if (e.summoned) this.kill(e); this.text('VITTORIA!', this.cam + CFG.VW / 2, 300, '#ffe14d', 70); this.snd('bossdie'); this.shake = 0.8;
-      }
-    } else if (!this.water && !['car', 'drill', 'tired', 'hit'].includes(b.st) && hit(p, box)) {
-      if (this.stompable(box, 34)) { this.bounce(true); this.text('NON È STANCO!', cx(b), b.y - 20, '#fff', 20); } else { const s = Math.sign(dx) || 1; p.vx = s * 380; p.x = clamp(p.x + s * 5, x0, A + 27 * TL - p.w); }
-    }
   }
 }

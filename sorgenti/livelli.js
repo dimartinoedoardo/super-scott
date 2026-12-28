@@ -29,7 +29,7 @@ class LevelBuilder {
     this.bossCp = this.x; this.flat(5);
     this.gate2 = this.x; this.flat(1);
     this.arena = this.x; this.flat(27);
-    if (this.zone !== 'acqua') { this.plat(-23, 3, 4); this.plat(-8, 3, 4); }
+    if (this.zone !== 'acqua' && this.idx !== 1) { this.plat(-23, 3, 4); this.plat(-8, 3, 4); } // niente piattaforme sopra le buche della talpa gigante
     this.boss = boss; this.wall = this.x; this.flat(3);
     const W = this.x, grid = new Uint8Array(W * 15);
     for (const [k, v] of this.t) { const [x, y] = k.split(',').map(Number); if (x >= 0 && x < W && y >= 0 && y < 15) grid[y * W + x] = v; }
@@ -48,9 +48,9 @@ const LEVELS = [
   { zone: 'prateria', name: 'LA PRATERIA', boss: 'gatto', tip: 'I gatti graffiano: saltagli in testa! Se la terra trema, spostati: arriva una talpa.' },
   { zone: 'sotto', name: 'SOTTOTERRA', boss: 'talpa', tip: 'Le talpe si abbassano se ti vedono. Accendi la torcia con [TORCIA], poi schiacciale!' },
   { zone: 'acqua', name: 'IN FONDO AL MARE', boss: 'orca', tip: 'Gli squali azzannano solo in obliquo: resta davanti al loro muso!' },
-  { zone: 'prateria', name: 'LA PRATERIA SELVAGGIA', boss: 'gatto', tip: 'Il gatto evocatore ha una macchinina. Quando suona il clacson, salta!' },
-  { zone: 'sotto', name: 'LE GROTTE PROFONDE', boss: 'talpa', tip: 'La trivella toglie 99: quando la corsia lampeggia, salta!' },
-  { zone: 'acqua', name: "L'ABISSO", boss: 'orca', tip: 'Zona rossa: scappa subito. E occhio ai sottomarini!' },
+  { zone: 'prateria', name: 'LA PRATERIA SELVAGGIA', boss: 'gatto', tip: 'In fondo ti aspetta un gatto al volante: saltagli in testa mentre guida!' },
+  { zone: 'sotto', name: 'LE GROTTE PROFONDE', boss: 'talpa', tip: 'Conserva una torcia per la talpa con la trivella: la luce la abbaglia!' },
+  { zone: 'acqua', name: "L'ABISSO", boss: 'orca', tip: 'L\'orca ingoia tutto, anche i sottomarini. Sfrutta la sua fame!' },
 ];
 
 function buildLevel(i) {

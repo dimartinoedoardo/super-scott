@@ -46,7 +46,13 @@ Crea `dist/index.html`, la pagina completa: si apre anche con un doppio clic.
 npm test
 ```
 
-Prova regole, livelli e boss. Un giocatore automatico finisce tutti e sei i livelli.
+Prova regole, livelli e boss. Un giocatore simulato, con riflessi umani e qualche svista, finisce tutti e sei i livelli.
+
+```bash
+npm run difficolta
+```
+
+Misura vite perse, colpi presi e durata dei boss: utile dopo aver cambiato i numeri in `config.js`.
 
 ```bash
 npm install && npx playwright install chromium webkit && npm run prove:browser
@@ -58,7 +64,8 @@ Prova menu, comandi e spaziature in Chrome e Safari.
 |---|---|
 | `sorgenti/config.js` | Vita, danni, durate: qui si regola la difficoltà |
 | `sorgenti/livelli.js` | Forma dei livelli e prove dell'allenamento |
-| `sorgenti/mondo.js` | Regole, nemici e boss |
+| `sorgenti/mondo.js` | Regole e nemici |
+| `sorgenti/boss.js` | I sei boss, ognuno col suo modo di essere battuto |
 | `sorgenti/disegni.js`, `personaggi.js`, `sfondi.js`, `scena.js` | Disegni, tutti fatti dal codice |
 | `sorgenti/tasti.js` | Tasti di partenza e regole per cambiarli |
 | `sorgenti/interfaccia.js`, `gioco.js` | Menu, manuale, comandi e ciclo di gioco |

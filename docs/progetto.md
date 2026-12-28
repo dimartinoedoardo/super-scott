@@ -19,7 +19,7 @@ Platform 2D a scorrimento in stile Super Mario. Il protagonista è Scott, il can
 ## Scott
 - Testa nera, striscia bianca in fronte, muso brizzolato, occhi ambrati, orecchie nere piegate in avanti.
 - Corpo bianco maculato di nero, chiazza nera sulla schiena, coda maculata, collarino rosso.
-- 100 di vita, 3 vite, checkpoint a metà livello e un secondo davanti al boss (*). Cadere in un buco toglie 25 e riporta sul bordo (*). Dopo un colpo è invulnerabile per 1,5 secondi (*).
+- 100 di vita, 5 vite, checkpoint a metà livello e un secondo davanti al boss (*). Cadere in un buco toglie 20 e riporta sul bordo (*). Dopo un colpo è invulnerabile per 1,8 secondi (*).
 - Salta e fa lo sprint. La stamina dura 8 secondi e si ricarica camminando; da fermo si ricarica più piano (*).
 - In acqua nuota libero in tutte le direzioni, con casco da sub e senza ossigeno.
 
@@ -54,34 +54,37 @@ Tre modi, tutti attivi insieme: tastiera e mouse, sola tastiera, controller. La 
 ## Nemici
 | Nemico | Comportamento | Danno |
 |---|---|---|
-| Gatto normale | Graffia | 50 |
-| Gatto col cappello | Lancia palle di pelo dalla bocca | 75 |
+| Gatto normale | Graffia | 25 |
+| Gatto col cappello | Lancia palle di pelo dalla bocca | 30 |
 | Cane travestito da gatto | Non attacca, la coda scodinzola. Battuti tutti i gatti del livello si svela e regala un power-up, mai il collare viola (*) | 0 |
-| Gatto robot, uno per livello | Lancia palle di fuoco alte. 3 colpi in testa, protetto 20 s dopo ogni colpo. Più veloce a ogni livello. Sta davanti all'arena del boss (*) | 20 |
-| Talpa in superficie | Invisibile, scava e sbuca sotto i piedi. La terra trema poco prima (*) | 25 |
-| Talpa sottoterra | Lancia pezzi di terra | 12 |
-| Pesce | Lancia cozze, rallenta 2 s | 15 |
+| Gatto robot, uno per livello | Lancia palle di fuoco alte. 3 colpi in testa, protetto 8 s dopo ogni colpo. Più veloce a ogni livello. Sta davanti all'arena del boss (*) | 15 |
+| Talpa in superficie | Invisibile, scava e sbuca sotto i piedi. La terra trema poco prima (*) | 20 |
+| Talpa sottoterra | Lancia pezzi di terra | 10 |
+| Pesce | Lancia cozze, rallenta 2 s | 10 |
 | Calamaro | Inchiostro schivabile che copre lo schermo 3 s (*) | 0 |
-| Squalo | Se Scott è davanti lo schiva; in obliquo lo azzanna | 90 |
+| Squalo | Se Scott è davanti lo schiva; in obliquo lo azzanna | 40 |
 
 **Aspetto del robot:** arrugginito con erba e fiori in prateria, minatore con lampada sottoterra, palombaro con oblò in acqua. Nella seconda parte è più corazzato.
 
 I nemici sepolti o usciti dalla visuale non spariscono: restano dove sono.
 
 ## Livelli e boss
-| Livello | Zona | Boss | Colpi per batterlo |
-|---|---|---|---|
-| 1 | Prateria | Gatto evocatore | 5 |
-| 2 | Sottoterra | Talpa gigante | 5 |
-| 3 | Acqua | Orca assassina | 5 |
-| 4 | Prateria difficile | Gatto evocatore con macchinina giocattolo | 8 |
-| 5 | Sottoterra difficile | Talpa gigante con trivella | 8 |
-| 6 | Acqua difficile | Orca con sottomarini | 8 |
+| Livello | Zona | Boss | Come si batte | Colpi |
+|---|---|---|---|---|
+| 1 | Prateria | Gatto evocatore | Si salta sui gomitoli: tornano indietro e lo stordiscono | 3 |
+| 2 | Sottoterra | Talpa gigante | Spunta da quattro buche: la terra trema un secondo prima | 5 |
+| 3 | Acqua | Orca assassina | Carica lungo la corsia rossa, sbatte contro la roccia e resta stordita | 4 |
+| 4 | Prateria difficile | Gatto al volante | Si colpisce al volo, mentre guida la macchinina | 5 |
+| 5 | Sottoterra difficile | Talpa trivella | Si abbaglia con una torcia, presa sulle piattaforme | 5 |
+| 6 | Acqua difficile | Orca dell'abisso | Le si fa mordere un sottomarino | 4 |
 
-- **Come si battono:** dopo 4 attacchi il boss si stanca per circa 5 secondi, con lingua fuori e stelline (*). Lì Scott gli salta in testa. Un colpo per ogni pausa; i proiettili accorciano l'attesa (*).
-- **Gatto evocatore:** palle di pelo da bowling (25), fulmini su una zona segnata da una X gialla (5), evoca al massimo 2 gatti normali. Macchinina: 70.
-- **Talpa gigante:** tira una roccia enorme come un giocatore di basket (40), evoca talpe. Trivella: 99.
-- **Orca:** la zona del morso diventa rossa, poi inghiotte e si perde subito una vita. Evoca squali, pesci e calamari. Sottomarini: 45.
+- **Dopo lo stordimento** Scott ha circa 5 secondi per saltargli in testa. Quattro colpi di pallina o frisbee stordiscono qualunque boss visibile.
+- **A metà vita** il boss accelera e aggiunge una mossa: due gomitoli e un gatto, terra oltre alla roccia, doppia carica, fulmini lungo la strada, più lanci.
+- **Aiuti:** vita piena all'ingresso, consiglio in alto, un po' di cibo a ogni colpo. Se Scott perde una vita, i colpi già dati restano. Chi non riesce a stordire i boss 1, 3, 5 e 6 ha comunque un'occasione dopo 30 secondi.
+- **Danni:** gomitolo 20, fulmine 10, roccia 25, terra 10, carica 35, macchinina 30, trivella 35, morso 45, sottomarino 20.
+
+## Difficoltà
+I danni della prima versione rendevano il gioco quasi infattibile. Ora si misura con `npm run difficolta`: un giocatore simulato, con riflessi di 0,25 secondi e il 12% di sviste, perde in media meno di una vita nei primi livelli e circa 3 su 5 nell'ultimo.
 
 ## Altro (*)
 - Ogni livello dura circa 3-4 minuti, boss compreso.
