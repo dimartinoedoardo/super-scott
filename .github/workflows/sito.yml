@@ -25,8 +25,9 @@ jobs:
       - run: npm test
 
   browser:
-    runs-on: ${{ contains(matrix.prova, 'webkit') && 'macos-latest' || 'ubuntu-latest' }} # il motore di Safari si prova su un Mac
-    timeout-minutes: 15
+    runs-on: ubuntu-latest
+    container: mcr.microsoft.com/playwright:v1.66.1-noble # stessa versione di package.json: ha già dentro i browser
+    timeout-minutes: 8
     strategy:
       fail-fast: false
       matrix:
@@ -36,11 +37,10 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: npx playwright install --with-deps ${{ contains(matrix.prova, 'webkit') && 'webkit' || 'chromium' }}
+      - run: npm ci --ignore-scripts
       - run: npm run build
       - name: ${{ matrix.prova }}
+        shell: bash
         run: |
           set -- ${{ matrix.prova }}
           node "prove/$1.js" $2
