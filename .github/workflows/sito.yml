@@ -25,7 +25,7 @@ jobs:
       - run: npm test
 
   browser:
-    runs-on: ubuntu-latest
+    runs-on: ${{ contains(matrix.prova, 'webkit') && 'macos-latest' || 'ubuntu-latest' }} # il motore di Safari si prova su un Mac
     timeout-minutes: 15
     strategy:
       fail-fast: false

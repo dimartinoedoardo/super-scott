@@ -91,7 +91,8 @@ await B(0,1);
   await w(120);
   await T('A salta',()=>GIOCO.w.p.ground,false);
   await B(0,0);
-  await p.evaluate(()=>GIOCO.w.give('fire'));
+  await p.evaluate(()=>{const w=GIOCO.w;w.p.x=w.spawnPt.x;w.p.y=w.spawnPt.y;w.pshots=[];w.p.face=1;w.give('fire')}); // lontano dai blocchi, dove la pallina ha spazio
+  await w(200);
   await B(7,1);
   await w(60);
   await T('RT spara dritto',()=>GIOCO.w.pshots.length>0);
