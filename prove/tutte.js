@@ -1,0 +1,3 @@
+// Lancia tutte le prove in sei processi insieme: node prove/tutte.js
+const { spawn } = require('child_process'), path = require('path'), N = 6; let left = N, bad = 0, ok = 0;
+for (let i = 1; i <= N; i++) { let out = ''; const p = spawn(process.execPath, [path.join(__dirname, 'prove.js'), `${i}/${N}`]); p.stdout.on('data', d => (out += d)); p.stderr.on('data', d => (out += d)); p.on('close', code => { const m = out.match(/(\d+) riuscite, (\d+) fallite/); if (m) { ok += +m[1]; bad += +m[2]; } else bad++; console.log(out.split('\n').filter(l => l && !l.startsWith('ok ') && !/riuscite/.test(l)).join('\n')); if (!--left) { console.log(`\n${ok} riuscite, ${bad} fallite`); process.exit(bad ? 1 : 0); } }); }

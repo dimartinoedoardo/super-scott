@@ -1,0 +1,73 @@
+name: Prove e sito
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sito-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  regole:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm test
+
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        prova: [ingombri, comandi chromium, comandi webkit, percorso menu, percorso trama, percorso altro]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps ${{ contains(matrix.prova, 'webkit') && 'webkit' || 'chromium' }}
+      - run: npm run build
+      - name: ${{ matrix.prova }}
+        run: |
+          set -- ${{ matrix.prova }}
+          node "prove/$1.js" $2
+
+  pubblica:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: [regole, browser]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.sito.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm run build
+        env:
+          URL_SITO: https://dimartinoedoardo.github.io/super-scott/
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist
+      - id: sito
+        uses: actions/deploy-pages@v5

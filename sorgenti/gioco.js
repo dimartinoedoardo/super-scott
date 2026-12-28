@@ -1,0 +1,173 @@
+// Schermate, comandi e ciclo principale.
+(() => {
+  const cv = document.getElementById('gioco'), c = cv.getContext('2d'), W = CFG.VW, H = CFG.VH, D = CFG.DMG, F = CFG.FOOD, S = CFG.T;
+  const G = window.GIOCO = { scr: 'load', t: 0, st: 0, sel: 0, m: 0, w: null, idx: 0, open: 1, pg: 0, back: 'title' };
+  try { G.open = clamp(parseInt(localStorage.getItem('superscott-livelli')) || 1, 1, 6); } catch (e) { }
+  G.sel = G.open - 1;
+  const save = () => { try { localStorage.setItem('superscott-livelli', G.open); } catch (e) { } };
+  let scale = 1; const fit = () => { const k = Math.min(innerWidth / W, innerHeight / H), d = Math.min(2, window.devicePixelRatio || 1); cv.style.width = W * k + 'px'; cv.style.height = H * k + 'px'; scale = clamp(k * d, 0.5, 3); cv.width = Math.round(W * scale); cv.height = Math.round(H * scale); const r = clamp(Math.ceil(scale * 4) / 4, 0.75, 2); if (r !== RES) { RES = r; SPR.clear(); TERRE.clear(); } G.scale = scale; };
+  const TERRE = new Map(); // terreni fissi delle schermate
+  let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(fit, 120); }); fit();
+  const film = document.getElementById('grana'); film.style.backgroundImage = grana();
+  const go = s => { G.scr = s; G.st = 0; G.m = 0; film.hidden = s === 'credits'; };
+  const start = i => { G.idx = i; G.w = new World(i); go(i < 0 ? 'play' : 'card'); };
+  const manual = b => { G.back = b; G.pg = 0; go('manual'); }, ui = () => Sound.play('ui');
+  const MENU = {
+    title: () => [['GIOCA', () => go('map')], ['ALLENAMENTO', () => start(-1)], ['MANUALE', () => manual('title')], ['CREDITI', () => { G.back = 'title'; go('credits'); }]],
+    pause: () => [['CONTINUA', () => go('play')], ['MANUALE', () => manual('pause')], ['RICOMINCIA', () => start(G.idx)], G.idx < 0 ? ['TITOLO', () => go('title')] : ['LIVELLI', () => go('map')]],
+    over: () => [['RIPROVA', () => start(G.idx)], ['LIVELLI', () => go('map')]],
+    done: () => (G.idx < 0 ? [['GIOCA', () => go('map')], ['MANUALE', () => manual('title')], ['TITOLO', () => go('title')]] : [G.idx === 5 ? ['FINALE', () => go('end')] : ['AVANTI', () => { G.sel = G.idx + 1; start(G.sel); }], ['LIVELLI', () => go('map')]]),
+  };
+  // K = tasti tenuti premuti, P = appena premuti, J = controller, M = mouse (coordinate dello schermo di gioco)
+  const K = {}, P = {}, J = {}, M = { x: 0, y: 0, t: -1e9 };
+  const MAP = { ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', ArrowUp: 'u', KeyW: 'u', ArrowDown: 'd', KeyS: 'd', Space: 'jump', KeyZ: 'jump', ShiftLeft: 'sprint', ShiftRight: 'sprint', KeyX: 'fire', KeyE: 'dice', KeyQ: 'torch', KeyF: 'torch' };
+  const NAV = { KeyW: 'ArrowUp', KeyA: 'ArrowLeft', KeyS: 'ArrowDown', KeyD: 'ArrowRight' };
+  const chi = code => { USO.pad = false; if (G.scr !== 'play') return; if (code.startsWith('Arrow')) { if (!USO.frecce && !USO.clic) USO.mouse = false; USO.frecce = true; } else if (NAV[code]) { USO.frecce = false; if (!USO.clic) USO.mouse = true; } else if (code === 'KeyX') USO.mouse = USO.clic = false; }; // i suggerimenti seguono i tasti in uso
+  addEventListener('keydown', e => {
+    if (e.metaKey || e.ctrlKey) return; if (MAP[e.code] || e.code === 'Enter' || e.code === 'Escape') e.preventDefault(); Sound.init(); if (e.repeat) return; chi(e.code);
+    if (e.code === 'KeyM') { Sound.toggle(); return; } const m = MAP[e.code]; if (m) { K[e.code] = 1; P[m] = 1; } menuKey(NAV[e.code] || e.code);
+  });
+  addEventListener('keyup', e => { K[e.code] = 0; });
+  const giu = m => !!J[m] || Object.keys(MAP).some(k => MAP[k] === m && K[k]);
+  addEventListener('blur', () => { for (const k in K) K[k] = 0; M.giu = false; if (G.scr === 'play') go('pause'); });
+  // Controller: disposizione standard dei browser (0 A, 1 B, 2 X, 3 Y, 6 LT, 7 RT, 9 Start, 12-15 croce)
+  const PAD = { l: [14], r: [15], u: [12], d: [13], jump: [0], fire: [2, 7], torch: [1], dice: [3], sprint: [4, 5, 6, 10], start: [9] };
+  function leggiPad() {
+    const p = navigator.getGamepads && [...navigator.getGamepads()].find(q => q && q.connected && q.buttons.length > 9); if (!p) { for (const k in J) J[k] = 0; return; }
+    const ax = p.axes[0] || 0, ay = p.axes[1] || 0, on = {}; for (const k in PAD) on[k] = PAD[k].some(i => p.buttons[i] && (p.buttons[i].pressed || p.buttons[i].value > 0.4)); if (ax < -0.4) on.l = true; if (ax > 0.4) on.r = true; if (ay < -0.55) on.u = true; if (ay > 0.55) on.d = true;
+    for (const k in on) { const nuovo = on[k] && !J[k]; J[k] = on[k] ? 1 : 0; if (!nuovo) continue; USO.pad = true; Sound.init(); if (G.scr === 'play') { if (k === 'start') menuKey('KeyP'); else if (k !== 'u') P[k] = 1; } else menuKey({ l: 'ArrowLeft', r: 'ArrowRight', u: 'ArrowUp', d: 'ArrowDown', jump: 'Enter', start: 'Enter', torch: 'Escape' }[k]); }
+  }
+  addEventListener('gamepaddisconnected', () => { if (USO.pad) { USO.pad = false; if (G.scr === 'play') go('pause'); } });
+  const MB = { title: 0, pause: 0, over: 0.5, done: 0.6 }; // attesa prima di accettare un tasto
+  function menuKey(k) {
+    const s = G.scr, ok = k === 'Enter' || k === 'Space', dx = k === 'ArrowRight' ? 1 : k === 'ArrowLeft' ? -1 : 0, dy = k === 'ArrowDown' ? 1 : k === 'ArrowUp' ? -1 : 0, esc = k === 'Escape' || k === 'Backspace';
+    if (MENU[s]) { const l = MENU[s](); if (dy) { G.m = (G.m + dy + l.length) % l.length; ui(); } if (ok && G.st >= MB[s]) { ui(); P.jump = 0; l[G.m][1](); } else if (s === 'pause' && (esc || k === 'KeyP')) go('play'); }
+    else if (s === 'map') { const n = G.sel + dx + dy * 3; if (dx || dy) { if (n >= 0 && n < G.open) { G.sel = n; ui(); } } if (ok) { ui(); start(G.sel); } if (esc) go('title'); }
+    else if (s === 'card') { if (ok && G.st > 0.3) { P.jump = 0; go('play'); } if (esc) go('map'); }
+    else if (s === 'play') { if (k === 'KeyP' || esc) go('pause'); }
+    else if (s === 'manual') { if (dx) { G.pg = (G.pg + dx + PAGES.length) % PAGES.length; ui(); } if (esc || ok) { ui(); const b = G.back; go(b); } }
+    else if (s === 'end') { if (ok && G.st > 1) { G.back = 'map'; go('credits'); } }
+    else if (s === 'credits') { if (esc) go(G.back); else if (ok && G.st > 0.4) { if (G.st < ROLL) G.st = ROLL; else go(G.back); } }
+  }
+  const pt = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * W, (e.clientY - r.top) / r.height * H]; }, over = (x, y) => HOT.find(q => x > q.x && x < q.x + q.w && y > q.y && y < q.y + q.h);
+  const MIRINO = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><g fill="none" stroke-linecap="round"><g stroke="#14101c" stroke-width="6"><circle cx="16" cy="16" r="8.5"/><path d="M16 3v6M16 23v6M3 16h6M23 16h6"/></g><g stroke="#fff6e0" stroke-width="2.6"><circle cx="16" cy="16" r="8.5"/><path d="M16 3v6M16 23v6M3 16h6M23 16h6"/></g></g><circle cx="16" cy="16" r="2.4" fill="#d63a2c"/></svg>')}") 16 16, crosshair`;
+  let cursore = ''; const puntatore = now => { const s = G.scr === 'play' ? (now - M.t > 2500 && !M.giu ? 'none' : MIRINO) : over(M.x, M.y) ? 'pointer' : 'default'; if (s !== cursore) document.body.style.cursor = cursore = s; }; // mirino in partita, nascosto se il mouse sta fermo
+  const muovi = e => { [M.x, M.y] = pt(e); M.t = performance.now(); };
+  addEventListener('pointermove', e => { muovi(e); const q = over(M.x, M.y); if (!q || q.i === undefined) return; if (MENU[G.scr]) G.m = q.i; else if (G.scr === 'map') G.sel = q.i; });
+  addEventListener('pointerdown', e => {
+    muovi(e); Sound.init(); USO.pad = false;
+    if (G.scr === 'play') { if (e.button === 0) { M.giu = true; P.fire = P.mira = 1; USO.mouse = USO.clic = true; } else if (e.button === 2) P.torch = 1; return; } if (e.button !== 0) return;
+    const q = over(M.x, M.y); if (q) { if (q.f) return q.f(); if (MENU[G.scr]) G.m = q.i; if (G.scr === 'map') G.sel = q.i; menuKey('Enter'); } else if (['card', 'end', 'credits'].includes(G.scr)) menuKey('Enter');
+  });
+  for (const n of ['pointerup', 'pointercancel']) addEventListener(n, e => { if (e.button <= 0) M.giu = false; });
+  addEventListener('contextmenu', e => e.preventDefault());
+
+  // ---------- pezzi comuni ----------
+  const at = (x, y, k, f) => { c.save(); c.translate(x, y); c.scale(k, Math.abs(k)); f(); c.restore(); };
+  function terra(key, zone, hard, s, dy, solid) { // striscia di terreno disegnata come nei livelli, ingrandita
+    if (!TERRE.has(key)) { const n = Math.ceil(W / s / TL), w = { W: n + 4, zone, hard, tile: (x, y) => (solid(x, y) ? 1 : 0) }, q = (hard ? HARD : PAL)[zone]; TERRE.set(key, tela(W, H, g => { g.translate(0, dy); g.scale(s, s); for (let i = 0; i * CH < n + 2; i++) { g.save(); g.translate(i * CH * TL, 0); g.beginPath(); g.rect(-1, 0, CH * TL + 1, 720); g.clip(); drawChunk(g, w, q, i); g.restore(); } })); } c.drawImage(TERRE.get(key), 0, 0, W, H);
+  }
+  const boss = (type, x, y, k, t, o = {}) => at(x, y, k, () => (type === 'gatto' ? drawSorcerer(c, { t, cast: o.cast, dizzy: o.dizzy }) : type === 'talpa' ? drawMoleBoss(c, { t, flip: k < 0, throwing: o.cast, dizzy: o.dizzy }) : drawOrca(c, t, !!o.cast, o.dizzy)));
+  const BN = { gatto: 'Gatto evocatore', talpa: 'Talpa gigante', orca: 'Orca assassina' };
+  const scott = (x, y, k, o) => at(x, y, k, () => drawScott(c, { t: G.t, blink: G.t % 3.6 < 0.12, ...o }));
+  const foot = (l, col = UI.cream) => hints(c, l, W - 40, 688, col, 'right');
+
+  // ---------- schermate ----------
+  function load() { c.fillStyle = INK; c.fillRect(0, 0, W, H); pawMark(c, 640, 350, 3 + sin(G.t * 6) * 0.3, UI.yel); if (G.st > 0.05) { const n = G.ld || 0; if (n < 6) { thumb(n); G.ld = n + 1; } else if (document.fonts.check(`900 40px Jost`) || G.st > 4) go('title'); } }
+  function title() {
+    drawSky(c, 'prateria', false, 330 + G.t * 5, G.t); terra('titolo', 'prateria', false, 1.5, -166, (x, y) => y >= (x >= 9 ? 9 : 11)); veil(c, 0.88, 120, 760);
+    scott(968, 483, 2.65, { happy: G.t % 9 < 3 }); logotitolo(c, 40, 34, 0.96);
+    txt(c, 'Un cane. Sei livelli. Troppi gatti.', 70, 352, 21, { w: 500, col: UI.cream }); menuList(c, MENU.title().map(q => q[0]), G.m, 62, 384, 336); hints(c, [[['↑', '↓'], 'scegli'], [['INVIO'], 'conferma'], [['M'], Sound.muted ? 'accendi audio' : 'spegni audio']], 72, 688, UI.cream);
+  }
+  const panel = i => ({ x: 40 + (i % 3) * 408, y: 112 + Math.floor(i / 3) * 272, w: 384, h: 248 }), THUMB = [];
+  function thumb(i) { const L = LEVELS[i], q = c; THUMB[i] = tela(384, 192, g => { const k = 0.44, hard = i > 2, z = L.zone; SCENA.key = ''; const r = RES; g.scale(k, k); g.translate(-(i * 90 % 300), -190); g.beginPath(); g.rect(0, 0, 1280, 720); g.save(); drawSky(g, z, hard, i * 260, 1); g.restore(); const P = (hard ? HARD : PAL)[z], w = { W: 40, zone: z, hard, tile: (x, y) => (y >= 12 ? 1 : 0) }; for (let n = 0; n < 3; n++) { g.save(); g.translate(n * CH * TL, 0); g.beginPath(); g.rect(-1, 0, CH * TL + 1, 720); g.clip(); drawChunk(g, w, P, n); g.restore(); } }, 1.5); }
+  function map() {
+    c.fillStyle = UI.night; c.fillRect(0, 0, W, H); retino(c, 0, 420, W, 300, 'rgba(214,58,44,.2)', 1, 16); heading(c, 'SCEGLI IL LIVELLO', 40, 76, 50, { rot: 0 });
+    for (let i = 0; i < 6; i++) {
+      const q = panel(i), L = LEVELS[i], on = i < G.open, s = i === G.sel; if (on) HOT.push({ ...q, i }); if (s) slab(c, q.x - 6, q.y - 6, q.w + 12, q.h + 12, { fill: UI.yel, cut: 22, sh: 8, free: 1 });
+      slab(c, q.x, q.y, q.w, q.h, { fill: s ? UI.cream : UI.paperD, cut: 18, sh: s ? 0 : 6, name: L.name, tex: g => { g.save(); g.beginPath(); g.rect(q.x, q.y, q.w, 192); g.clip(); if (THUMB[i]) g.drawImage(THUMB[i], q.x, q.y, 384, 192); if (on) { const t = s ? G.t : 1; g.fillStyle = 'rgba(20,14,30,.16)'; g.fillRect(q.x, q.y, q.w, 192); if (L.boss === 'orca') boss('orca', q.x + 226, q.y + 94, -0.92, t, { cast: s }); else boss(L.boss, q.x + 270, q.y + (L.boss === 'gatto' ? 172 : 160), L.boss === 'gatto' ? -0.82 : -0.86, t, { cast: s ? '#c79bff' : null }); } else { g.fillStyle = 'rgba(20,14,30,.74)'; g.fillRect(q.x, q.y, q.w, 192); } g.restore(); line(g, [[q.x, q.y + 192], [q.x + q.w, q.y + 192]], 3); } });
+      if (!on) { const X = q.x + q.w / 2, Y = q.y + 96; c.lineWidth = 12; c.strokeStyle = INK; c.beginPath(); c.arc(X, Y - 10, 17, Math.PI, 0); c.stroke(); c.lineWidth = 6; c.strokeStyle = '#a7a1b2'; c.beginPath(); c.arc(X, Y - 10, 17, Math.PI, 0); c.stroke(); obj(c, [[X - 27, Y - 10, 1], [X + 27, Y - 10, 1], [X + 27, Y + 30, 1], [X - 27, Y + 30, 1]], '#e0a02a', '#5c1f1a', '#fff0a8', { k: 2, d: 6, w: 3 }); ell(c, X, Y + 6, 5, 5, INK); line(c, [[X, Y + 8], [X, Y + 18]], 5); }
+      txt(c, i + 1, q.x + 22, q.y + 233, 34, { w: 900, col: on ? UI.red : UI.mut }); txt(c, L.name, q.x + 58, q.y + 229, 22, { w: 700, col: on ? INK : UI.mut, max: 304 });
+    }
+    foot([[['←', '↑', '↓', '→'], 'scegli'], [['INVIO'], 'gioca'], [['ESC'], 'titolo']]);
+  }
+  function card() {
+    const L = LEVELS[G.idx], hard = G.idx > 2, z = L.zone, sea = z === 'acqua'; drawSky(c, z, hard, 500 + G.t * 14, G.t); terra('c' + G.idx, z, hard, 1.5, -300, (x, y) => y >= 12 || (z === 'sotto' && y < 5)); const k = Math.min(1, G.st * 3), e = 1 - Math.pow(1 - k, 3); veil(c, 0.9, 60, 860);
+    if (sea) boss('orca', 950 + (1 - e) * 300, 330, -1.8, G.t, { cast: 1 }); else boss(L.boss, 1000 + (1 - e) * 300, 566, L.boss === 'gatto' ? -2.7 : -3, G.t, { cast: '#c79bff' });
+    txt(c, 'LIVELLO ' + (G.idx + 1), 72, 168, 26, { w: 700, col: UI.yel, tr: 0.08 }); const words = L.name.split(' '); let lines = [L.name]; if (L.name.length > 12) for (let i = 1, b = 99; i < words.length; i++) { const q = [words.slice(0, i).join(' '), words.slice(i).join(' ')], n = Math.max(q[0].length, q[1].length); if (n <= b) { b = n; lines = q; } } let y = 252; for (const s of lines) { c.font = fnt(900, 72); const m = c.measureText(s).width; heading(c, s, 70, y, m > 600 ? 72 * 600 / m : 72, { rot: 0 }); y += 78; }
+    txt(c, 'Boss: ' + BN[L.boss], 72, y - 20, 22, { w: 600, col: UI.cream }); const m = rich(c, L.tip, 0, 0, { size: 22, max: 500, dry: 1 }); slab(c, 72, y + 12, 548, m.h + 40, { fill: UI.cream, name: 'consiglio' }); rich(c, L.tip, 96, y + 32, { size: 22, max: 500 }); hints(c, [[['INVIO'], 'parti'], [['ESC'], 'livelli']], 72, 688, UI.cream);
+  }
+  function modal(t, col, sub, hero) { // finestra centrale con titolo, figura e menu
+    veil(c, 0.62); const l = MENU[G.scr]().map(q => q[0]), h = 104 + (sub ? 40 : 0) + l.length * 56 + 24, y = 360 - h / 2, x = 640 - 320; slab(c, x, y, 640, h, { fill: UI.night, cut: 24, sh: 10, name: 'finestra', tex: g => { retino(g, x, y + h * 0.3, 640, h * 0.7, 'rgba(214,58,44,.26)', 1, 13); } }); heading(c, t, x + 40, y + 76, 54, { rot: 0, col }); if (sub) txt(c, sub, x + 40, y + 116, 20, { w: 500, col: UI.cream }); menuList(c, l, G.m, x + 32, y + 104 + (sub ? 40 : 0), 300); if (hero) hero(x + 474, y + h - 28);
+  }
+  const mmss = t => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
+  function end() {
+    drawSky(c, 'prateria', true, 500 + G.t * 6, G.t); terra('fine', 'prateria', true, 1.5, -260, (x, y) => y >= 12); c.fillStyle = vgrad(c, 0, 320, 'rgba(20,14,30,.6)', 'rgba(20,14,30,0)'); c.fillRect(0, 0, W, 320); heading(c, 'HAI VINTO!', 640, 136, 118, { align: 'center', col: UI.yel }); txt(c, 'Prateria, grotte e mare sono salvi. Bravo cane!', 640, 196, 26, { w: 600, col: UI.cream, align: 'center', out: 5 });
+    [[190, 1.5], [345, 1.35], [930, -1.35], [1090, -1.5]].forEach(([x, k], i) => at(x, 602 - Math.abs(sin(G.t * 4.4 + i)) * 40, k, () => drawFakeCat(c, { t: G.t * 4, revealed: 1 }))); scott(620, 604, 2.3, { happy: 1 }); foot([[['INVIO'], 'crediti']]);
+  }
+
+  // ---------- manuale ----------
+  const mole = o => () => drawMole(c, { t: 1, ...o });
+  const PAGES = [['COMANDI', pComandi], ['COME SI VINCE', pRegole], ['POTERI E CIBO', pPoteri], ['NEMICI', pNemici], ['BOSS', pBoss]];
+  function manuale() {
+    c.fillStyle = UI.paper; c.fillRect(0, 0, W, H); retino(c, 0, 520, W, 200, 'rgba(214,58,44,.13)', 1, 14); poly(c, [[0, 0], [W, 0], [W, 88], [0, 88]], UI.night); txt(c, 'MANUALE', 40, 57, 34, { w: 900, col: UI.yel, tr: 0.02 }); let x = 268;
+    PAGES.forEach(([n, f], i) => { c.font = fnt(700, 17); const w = c.measureText(n).width + 48, on = i === G.pg; if (on) { slant(c, x, 24, w, 40, UI.yel); mark(c, 'pannello', x, 24, w, 40, 'linguetta'); } txt(c, n, x + w / 2 + 4, 50, 17, { w: 700, col: on ? INK : UI.cream, align: 'center' }); HOT.push({ x, y: 16, w, h: 56, f: () => { G.pg = i; ui(); } }); x += w + 8; }); PAGES[G.pg][1]();
+    hints(c, [[['←', '→'], 'cambia pagina'], [['ESC'], 'chiudi']], 40, 688, INK); txt(c, `${G.pg + 1} / ${PAGES.length}`, 1240, 694, 17, { w: 600, align: 'right' });
+  }
+  function pComandi() {
+    const L = [['Muoviti', 'In acqua nuoti in ogni direzione.', ['A', 'D', '←', '→'], 0, ['LEVETTA']], ['Salta', 'Tieni premuto: più in alto. Con le ali, plani.', ['SPAZIO', 'W', '↑'], 0, ['(A)']], ['Sprint', `Dura ${CFG.STAMINA} secondi. Si ricarica camminando.`, ['SHIFT'], 0, ['LT']], ['Spara', 'Col mouse miri dove vuoi. Serve un oggetto da lanciare.', ['X'], 'CLIC', ['(X)', 'RT']], ['Torcia', `Acceca le talpe per ${S.torch} secondi.`, ['Q', 'F'], 'DESTRO', ['(B)']], ['Dado', `Rotola ${S.dice} secondi, poi dà un oggetto a caso.`, ['E'], 0, ['(Y)']], ['Scendi', 'Dalle piattaforme di legno.', ['S', '↓'], 0, ['↓']], ['Pausa', 'Da lì riapri questo manuale.', ['ESC', 'P'], 0, ['START']], ['Audio', 'Accende e spegne musica ed effetti.', ['M'], 0, []]];
+    [['TASTIERA', 424], ['MOUSE', 620], ['CONTROLLER', 728]].forEach(([s, x]) => txt(c, s, x, 126, 14, { w: 700, tr: 0.08, col: UI.mut }));
+    L.forEach(([n, d, k, m, p], i) => { const y = 138 + i * 57, Y = y + 28; c.fillStyle = 'rgba(20,16,28,.14)'; c.fillRect(40, y, 832, 1.5); txt(c, n, 40, y + 26, 21, { w: 700 }); txt(c, d, 40, y + 46, 15, { w: 500, col: '#3a3044', max: 368 }); let x = 424; for (const q of k) x += keycap(c, q, x, Y, 32) + 6; if (m) keycap(c, m, 632, Y, 38); x = 728; for (const q of p) x += keycap(c, q, x, Y, 32) + 6; });
+    slab(c, 912, 112, 328, 432, { fill: '#8fc6bd', cut: 20, name: 'figura', tex: g => { g.save(); g.translate(620, 30); g.scale(0.74, 0.74); g.drawImage(SCENA.key.startsWith('prateria0') ? SCENA.l[1][1] : layersFor('prateria', false)[1][1], 0, 0, LW, 720); g.restore(); g.fillStyle = PAL.prateria.top; g.fillRect(912, 490, 328, 60); g.fillStyle = PAL.prateria.topD; g.fillRect(912, 504, 328, 50); line(g, [[912, 490], [1240, 490]], 4); g.save(); g.setLineDash([10, 9]); g.lineCap = 'butt'; g.strokeStyle = UI.cream; g.lineWidth = 3.5; g.beginPath(); g.moveTo(1158, 344); g.lineTo(1179, 232); g.stroke(); g.restore(); } });
+    scott(1034, 490, 1.2, { mode: 'idle', weapon: 'fire' }); at(1187, 190, 1, () => { for (const [q, w] of [[INK, 9], [UI.cream, 4]]) { c.strokeStyle = q; c.lineWidth = w; c.beginPath(); c.arc(0, 0, 21, 0, 7); for (const [a, b] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) { c.moveTo(a * 17, b * 17); c.lineTo(a * 33, b * 33); } c.stroke(); } ell(c, 0, 0, 5, 5, UI.red); });
+    keycap(c, 'CLIC', 936, 164, 44); txt(c, 'Mira e spara', 980, 171, 22, { w: 700 });
+    txt(c, 'Su PlayStation', 912, 580, 17, { w: 700 }); txt(c, 'A croce, B cerchio, X quadrato, Y triangolo', 912, 604, 16, { w: 500, max: 328, col: '#3a3044' });
+  }
+  function cell(x, y, w, h, n, d, art, o = {}) { // scheda: figura a sinistra, testo centrato in altezza a destra
+    const aw = o.aw || 120, fs = o.fs || 17, X = x + aw + 20, mw = w - aw - 40; slab(c, x, y, w, h, { fill: UI.cream, cut: 14, sh: 5, name: n, tex: g => { g.fillStyle = o.bg || '#e9d9ba'; g.fillRect(x, y, aw, h); g.save(); g.beginPath(); g.rect(x, y, aw, h); g.clip(); retino(g, x, y + h * 0.5, aw, h * 0.5, 'rgba(20,16,28,.12)', 1, 8); g.translate(x + aw / 2 + (o.dx || 0), y + (o.ay || h / 2)); g.scale(o.k || 1, Math.abs(o.k || 1)); art(); g.restore(); line(g, [[x + aw, y], [x + aw, y + h]], 2.4); } });
+    const m = rich(c, d, 0, 0, { size: fs, max: mw, dry: 1 }), Y = y + (h - m.h - 32) / 2; txt(c, n, X, Y + 18, 20, { w: 700, max: mw - (o.tag ? 58 : 0) }); if (o.tag) txt(c, o.tag, x + w - 20, Y + 19, 22, { w: 800, col: UI.red, align: 'right' }); rich(c, d, X, Y + 32, { size: fs, max: mw, col: '#3a3044' });
+  }
+  function pRegole() {
+    const L = [['Vita e vite', `Hai ${CFG.HP} punti vita e ${CFG.LIVES} vite. Se cadi in un buco perdi ${CFG.PIT} punti.`, () => scottHead(c, { t: G.t }), { k: 1.35, dx: -12, ay: 92 }], ['Batti i gatti', "Saltagli in testa o usa un'arma. Alcuni sono cani travestiti: non fanno male.", () => drawFakeCat(c, { t: G.t * 3 }), { ay: 124, k: 1.1, dx: -4 }], ['I cani ringraziano', 'Finiti tutti i gatti, i cani travestiti si svelano e ti regalano un oggetto.', () => { drawFakeCat(c, { t: G.t * 4, revealed: 1 }); }, { ay: 124, k: 1.1, dx: -4 }], ['Il gatto robot', `Uno per livello. Vuole ${CFG.ROBOT_HP} salti in testa; dopo ogni colpo è protetto per ${S.robotShield} secondi.`, () => drawRobot(c, { t: 1, zone: 'prateria', hp: 3 }), { ay: 142, k: 0.94 }], ['Il boss', `Schiva ${CFG.ATTACKS} attacchi: si stanca per ${S.tired} secondi. Solo allora saltagli in testa.`, () => drawSorcerer(c, { t: 1, dizzy: 1 }), { ay: 150, k: 0.76 }], ['Lo stanchi prima', 'Pallina e frisbee non tolgono vita al boss, ma tre colpi valgono un attacco schivato.', () => icon.fire(c, G.t), { k: 1.7, ay: 96 }]];
+    L.forEach(([n, d, f, o], i) => cell(40 + (i % 2) * 608, 120 + Math.floor(i / 2) * 180, 592, 160, n, d, f, { aw: 152, fs: 20, ...o }));
+  }
+  function pPoteri() {
+    const L = [['wind', 'Palla di vento', `Sprint infinito per ${S.wind} secondi.`], ['fire', 'Pallina infuocata', '[SPARA] per lanciarla. Un colpo, un nemico.'], ['frisbee', 'Osso-frisbee', '[SPARA] per lanciarlo: va poco lontano e torna.'], ['armor', 'Armatura alata', 'Tieni [SALTA] in aria per planare.'], ['red', 'Collare rosso', `Velocità +25% per ${S.red} secondi.`], ['purple', 'Collare con le pulci', `Attento: ti rallenta per ${S.purple} secondi.`], ['glasses', 'Occhiali', `Vedi le talpe in rosso per ${S.glasses} secondi.`], ['torch', 'Torcia', `[TORCIA] acceca le talpe per ${S.torch} secondi.`], ['dice', 'Dado', '[DADO] e speri: esce un oggetto a caso.'], ['star', 'Stella: Vulcane', `Un vulcano ti segue ${S.star} secondi. Danno doppio a robot e boss.`]];
+    L.forEach(([k, n, d], i) => { const x = 40 + (i % 2) * 608, y = 112 + Math.floor(i / 2) * 84; slab(c, x, y, 592, 72, { fill: UI.cream, cut: 12, sh: 4, name: n }); c.save(); c.translate(x + 48, y + 37); c.scale(0.9, 0.9); icon[k](c, G.t); c.restore(); txt(c, n, x + 100, y + 42, 19, { w: 700, max: 186 }); const m = rich(c, d, 0, 0, { size: 16, max: 272, dry: 1 }); rich(c, d, x + 300, y + 36 - m.h / 2, { size: 16, max: 272, col: '#3a3044' }); });
+    slab(c, 40, 540, 1200, 116, { fill: UI.night, cut: 14, sh: 4, name: 'cibo' }); txt(c, 'Cibo', 64, 592, 26, { w: 800, col: UI.yel }); rich(c, 'Ridà punti vita.', 64, 604, { size: 16, max: 150, col: UI.cream }); [['crocchette', "dall'aereo"], ['biscotto', 'comune'], ['wurstel', 'comune'], ['pollo', 'raro'], ['bistecca', 'rarissima']].forEach(([k, d], i) => { const x = 232 + i * 202; c.save(); c.translate(x + 30, 598); icon[k](c, 0, { landed: 1 }); c.restore(); txt(c, '+' + F[k], x + 68, 590, 23, { w: 800, col: UI.cream }); txt(c, { crocchette: 'Crocchette', biscotto: 'Biscotto', wurstel: 'Würstel', pollo: 'Pollo', bistecca: 'Bistecca' }[k], x + 68, 611, 16, { w: 600, col: UI.cream }); txt(c, d, x + 68, 630, 14, { w: 500, col: '#c9bfd0' }); });
+  }
+  function pNemici() {
+    const B = '#dfe6c8', Z = '#d8c2b0', Q = '#a9d3d6', L = [['Gatto', D.cat, 'Graffia da vicino. Saltagli in testa.', () => drawCat(c, { kind: 'cat', t: G.t * 2 }), { ay: 116, k: 0.92, bg: B }], ['Gatto col cappello', D.hairball, 'Sputa palle di pelo da lontano.', () => drawCat(c, { kind: 'hat', t: G.t * 2 }), { ay: 122, k: 0.88, bg: B }], ['Talpa di prato', D.mole, 'Sbuca da sotto i piedi: se la terra trema, spostati.', mole({}), { ay: 118, dx: -2, k: 1, bg: B }], ['Talpa minatrice', D.dirt, 'Lancia terra. Accecala con la torcia, poi salta: resta sepolta un minuto.', mole({ helmet: 1 }), { ay: 122, dx: -2, k: 0.96, bg: Z }], ['Pesce', D.mussel, `Lancia cozze che ti rallentano per ${S.mussel} secondi.`, () => drawFish(c, G.t), { k: 1.15, bg: Q }], ['Calamaro', 0, `Spruzza inchiostro: non vedi quasi nulla per ${S.ink} secondi.`, () => drawSquid(c, G.t), { k: 0.95, ay: 74, bg: Q }], ['Squalo', D.shark, 'Morde solo in obliquo. Se gli stai davanti ti schiva.', () => drawShark(c, G.t, 1, 1), { k: 0.62, bg: Q }], ['Gatto robot', D.robotFire, `Palle di fuoco alte. Tre salti in testa, uno ogni ${S.robotShield} secondi.`, () => drawRobot(c, { t: 1, zone: 'sotto', hp: 3 }), { ay: 146, k: 0.86, bg: Z }], ['Cane travestito', 0, 'Ha le orecchie finte. È un amico: aspettalo!', () => drawFakeCat(c, { t: G.t * 3 }), { ay: 116, k: 0.88, dx: -4, bg: B }]];
+    L.forEach(([n, d, s, f, o], i) => cell(40 + (i % 3) * 408, 120 + Math.floor(i / 3) * 180, 384, 160, n, s, f, { tag: d ? '−' + d : '', aw: 128, ...o }));
+  }
+  function pBoss() {
+    const L = [['gatto', 'Livelli 1 e 4', [['Palle di pelo rotolanti', D.bowl], ['Fulmini sulla X gialla', D.bolt], ['Evoca altri gatti', 0], ['Macchinina (livello 4)', D.car]], 'Salta palle e macchinina. Via dalla X gialla.'], ['talpa', 'Livelli 2 e 5', [['Roccia a canestro', D.rock], ['Lanci di terra', D.dirt], ['Chiama altre talpe', 0], ['Trivella (livello 5)', D.drill]], 'Il cerchio rosso dice dove cade la roccia.'], ['orca', 'Livelli 3 e 6', [['Ingoia: perdi una vita', '×'], ['Chiama animali marini', 0], ['Sottomarini (livello 6)', D.sub]], 'Esci subito dal riquadro rosso.']];
+    L.forEach(([b, lv, at2, tip], i) => { const x = 40 + i * 408, y = 120, w = 384; slab(c, x, y, w, 528, { fill: UI.cream, cut: 18, name: b, tex: g => { g.fillStyle = ['#cfc0de', '#dcc3a6', '#9fcbd4'][i]; g.fillRect(x, y, w, 212); retino(g, x, y + 90, w, 122, 'rgba(20,16,28,.16)', 1, 10); g.save(); g.beginPath(); g.rect(x, y, w, 212); g.clip(); if (b === 'orca') boss('orca', x + 178, y + 110, 1, G.t, { cast: 1 }); else boss(b, x + 192, b === 'gatto' ? y + 204 : y + 186, b === 'gatto' ? 0.96 : 1.02, G.t, { cast: '#c79bff' }); g.restore(); line(g, [[x, y + 212], [x + w, y + 212]], 3); } });
+      txt(c, BN[b], x + 24, y + 252, 27, { w: 800 }); txt(c, `${lv} · ${CFG.BOSS_HP[i]} e ${CFG.BOSS_HP[i + 3]} colpi`, x + 24, y + 277, 16, { w: 500, col: UI.mut }); at2.forEach(([n, d], j) => { const Y = y + 316 + j * 36; txt(c, n, x + 24, Y, 18, { w: 600 }); if (d) txt(c, d === '×' ? '1 vita' : '−' + d, x + w - 24, Y, 20, { w: 800, col: UI.red, align: 'right' }); c.fillStyle = 'rgba(20,16,28,.14)'; c.fillRect(x + 24, Y + 11, w - 48, 1.5); }); rich(c, tip, x + 24, y + 466, { size: 17, max: w - 48, col: '#3a3044' }); });
+  }
+
+  // ---------- crediti ----------
+  const CAST = [['Scott', 'nel ruolo di se stesso', 170, y => scott(630, y, 1.2, { mode: 'run', phase: G.t * 9 })], ['Gatto e Gatto col cappello', 'graffi e palle di pelo', 130, y => { at(560, y, 1, () => drawCat(c, { kind: 'cat', t: G.t * 3 })); at(720, y, -1, () => drawCat(c, { kind: 'hat', t: G.t * 3 })); }], ['I cani travestiti', 'agenti sotto copertura', 130, y => { at(560, y, 1, () => drawFakeCat(c, { t: G.t * 4 })); at(720, y, -1, () => drawFakeCat(c, { t: G.t * 4, revealed: 1 })); }], ['Le talpe', 'scavi e movimento terra', 110, y => { at(575, y, 1.1, () => drawMole(c, { t: G.t })); at(705, y, -1.1, () => drawMole(c, { t: G.t, helmet: 1 })); }], ['Pesce, Calamaro e Squalo', 'servizio in camera, reparto mare', 130, y => { at(470, y - 50, 1.1, () => drawFish(c, G.t)); at(610, y - 56, 1, () => drawSquid(c, G.t)); at(800, y - 50, 0.95, () => drawShark(c, G.t, 0, 0)); }], ['Gatto robot', 'effetti speciali', 200, y => at(640, y, 1.15, () => drawRobot(c, { t: G.t, zone: 'acqua', hard: 1, hp: 3 }))], ['Gatto evocatore', 'illuminazione', 200, y => boss('gatto', 640, y, 1.25, G.t, { cast: '#c79bff' })], ['Talpa gigante', 'canestro da tre', 180, y => boss('talpa', 640, y, 1.35, G.t, { cast: 1 })], ['Orca assassina', 'catering', 170, y => boss('orca', 640, y - 80, 1, G.t, { cast: G.t % 2 < 1 })], ['Vulcane', 'riscaldamento', 200, y => at(640, y, 1, () => drawVulcane(c, G.t))]];
+  const TOT = CAST.reduce((a, q) => a + q[2] + 140, 0) + 330, V = 92, ROLL = (TOT + 740) / V;
+  function credits() {
+    c.fillStyle = '#111111'; c.fillRect(0, 0, W, H); if (G.st < ROLL) { let y = 720 - G.st * V; const vis = (a, b) => b > -20 && a < H + 20; if (vis(y - 60, y + 80)) heading(c, 'CON LA PARTECIPAZIONE DI', 640, y + 40, 44, { rot: 0, align: 'center' }); y += 130; for (const [n, d, h, f] of CAST) { if (vis(y - 60, y + h + 90)) { f(y + h); txt(c, n, 640, y + h + 46, 28, { w: 700, col: UI.cream, align: 'center' }); txt(c, d, 640, y + h + 74, 18, { w: 400, col: '#b9b0c2', align: 'center' }); } y += h + 140; }
+      if (vis(y - 30, y + 110)) { txt(c, 'Carattere Jost*, The Jost Project Authors', 640, y + 20, 18, { w: 500, col: UI.cream, align: 'center' }); txt(c, 'Licenza SIL Open Font 1.1', 640, y + 46, 16, { w: 400, col: '#b9b0c2', align: 'center' }); } hints(c, [[['INVIO'], 'salta']], W - 40, 688, UI.cream, 'right'); return; }
+    const k = clamp((G.st - ROLL) * 1.2, 0, 1); c.save(); c.globalAlpha = k; const h = CFG.LOGO === 'A' ? 200 : 130; logo(c, 640, 330 - h / 2 - 40, h, '#ffffff'); txt(c, 'Designed by Edo', 640, 330 + h / 2 + 60, 44, { w: 500, col: '#ffffff', align: 'center' }); c.restore(); if (G.st > ROLL + 1.5) hints(c, [[['INVIO'], 'fine']], W - 40, 688, '#ffffff', 'right');
+  }
+  function draw() {
+    HOT = []; c.setTransform(scale, 0, 0, scale, 0, 0); c.lineCap = c.lineJoin = 'round'; if (AUDIT) { AUDIT.c = c; AUDIT.k = scale; AUDIT.l = []; } const s = G.scr, f = { load, title, map, card, manual: manuale, end, credits }[s]; if (f) return f();
+    drawWorld(c, G.w, G.t, s === 'play'); if (s === 'pause') modal('PAUSA', UI.yel, '', (x, y) => scott(x, y, 1.25, {})); if (s === 'over') modal('FINE DELLE VITE', '#ff7a66', 'Riprova: Scott non molla mai.', (x, y) => scott(x, y, 0.98, { hurt: 1 })); if (s === 'done') modal(G.idx < 0 ? 'SEI PRONTO!' : 'LIVELLO SUPERATO!', '#a6e07a', G.idx < 0 ? 'Allenamento finito in ' + mmss(G.w.t) : `Tempo ${mmss(G.w.t)}   ·   Vite rimaste ${G.w.lives} su ${CFG.LIVES}`, (x, y) => scott(x, y, G.idx < 0 ? 1.15 : 0.98, { happy: 1 }));
+  }
+  G.step = dt => {
+    const w = G.w; const su = giu('u'); w.step(dt, { l: giu('l'), r: giu('r'), u: su, d: giu('d'), jump: giu('jump') || (!w.water && !J.u && su), jumpP: P.jump || (!w.water && P.u), sprint: giu('sprint'), fireP: P.fire || M.giu || giu('fire'), aim: M.giu || P.mira ? { x: M.x + w.cam, y: M.y } : null, diceP: P.dice, torchP: P.torch }); for (const k in P) P[k] = 0;
+    for (const s of new Set(w.events)) Sound.play(s); w.events.length = 0;
+    if (w.state === 'over') go('over'); if (w.state === 'complete') { if (G.idx >= 0 && G.idx + 2 > G.open) { G.open = Math.min(6, G.idx + 2); save(); } go('done'); }
+  };
+  Object.assign(G, { draw, start, go, manual, ROLL, PAGES, USO }); Object.defineProperty(G, 'audit', { set(v) { AUDIT = v ? { l: [], c, k: scale } : null; }, get() { return AUDIT && AUDIT.l; } }); let last = 0, acc = 0;
+  function frame(now) {
+    const dt = Math.min(0.1, (now - last) / 1000 || 0); last = now; leggiPad(); puntatore(now); if (!G.freeze) { G.t += dt; G.st += dt; }
+    if (G.scr === 'play' && !G.hold) { acc += dt; while (acc >= 1 / 60 && G.scr === 'play') { G.step(1 / 60); acc -= 1 / 60; } } else { acc = 0; for (const k in P) P[k] = 0; }
+    Sound.music(G.scr === 'play' ? (G.w.boss ? 'boss' : G.w.zone) : null); draw(); requestAnimationFrame(frame);
+  }
+  if (document.fonts && document.fonts.load) Promise.all([400, 500, 600, 700, 800, 900].map(w => document.fonts.load(`${w} 40px Jost`))).catch(() => { }); requestAnimationFrame(frame);
+})();

@@ -1,0 +1,13 @@
+{
+  "name": "super-scott",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Super Scott, gioco di piattaforme a fumetti nel browser",
+  "scripts": {
+    "build": "node costruisci.js",
+    "test": "node prove/tutte.js",
+    "prove:browser": "node costruisci.js && node prove/tutte-browser.js"
+  },
+  "engines": { "node": ">=20" },
+  "devDependencies": { "playwright": "1.66.1" }
+}
