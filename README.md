@@ -25,9 +25,10 @@ Gioco di piattaforme a fumetti che si gioca nel browser, senza installare niente
 | Dado | `E` | | Y |
 | Scendere dalle piattaforme | `S` o freccia giù | | Giù |
 | Pausa | `Esc` o `P` | | Start |
+| Tutto schermo, senza barra del browser | `T`, oppure la voce nel menu e nella pausa | | |
 | Audio | `M` | | |
 
-In acqua si nuota in tutte le direzioni. Dal titolo si aprono il manuale e un allenamento di dieci prove. I livelli sbloccati restano salvati nel browser che stai usando.
+Questi sono i tasti di partenza: si cambiano tutti, mouse e controller compresi, dalla voce **Tasti** del menu o della pausa. In acqua si nuota in tutte le direzioni. Dal titolo si aprono il manuale e un allenamento di dieci prove. I livelli sbloccati restano salvati nel browser che stai usando.
 
 Serve un computer con tastiera o controller: non ci sono comandi per lo schermo del telefono.
 
@@ -59,6 +60,7 @@ Prova menu, comandi e spaziature in Chrome e Safari.
 | `sorgenti/livelli.js` | Forma dei livelli e prove dell'allenamento |
 | `sorgenti/mondo.js` | Regole, nemici e boss |
 | `sorgenti/disegni.js`, `personaggi.js`, `sfondi.js`, `scena.js` | Disegni, tutti fatti dal codice |
+| `sorgenti/tasti.js` | Tasti di partenza e regole per cambiarli |
 | `sorgenti/interfaccia.js`, `gioco.js` | Menu, manuale, comandi e ciclo di gioco |
 | `sorgenti/audio.js` | Musica ed effetti |
 | `prove/` | Prove automatiche |

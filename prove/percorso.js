@@ -16,7 +16,7 @@ await k.press('ArrowDown');
   await k.press('Escape');
   await T('ritorno al titolo',scr,'title');
 await w(120);
-  await p.mouse.click(200,575);
+  await p.mouse.click(200,544);
   await w(80);
   await T('crediti col mouse',scr,'credits');
   await w(500);

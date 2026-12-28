@@ -13,9 +13,9 @@ const { playwright: { chromium }, PAGINA } = require('./browser');
         P.forEach((p, i) => P.slice(i + 1).forEach(q => { if (cut(p, q, 1) && !inside(p, q, 0) && !inside(q, p, 0)) say(`pannelli sovrapposti: «${p.s}» e «${q.s}»`); })); };
       const ALL = ['fire', 'armor', 'wind', 'red', 'purple', 'glasses', 'star', 'torch', 'dice'];
       if (job === 'menu') {
-        const menu = (s, k) => { for (let i = 0; i < k; i++) { G.go(s); G.st = 5; G.m = i; look(s + i); } }; menu('title', 4); G.go('map'); for (let o = 1; o < 7; o++) for (let i = 0; i < o; i++) { G.open = o; G.sel = i; look('mappa ' + o + i); }
+        const menu = (s, k) => { for (let i = 0; i < k; i++) { G.go(s); G.st = 5; G.m = i; look(s + i); } }; menu('title', 6); for (let r = 0; r < 13; r++) for (let q = 0; q < 4; q++) for (const a of [false, true]) { G.go('keys'); G.kr = r; G.kc = q; G.asc = a && r < 12; G.msg = ''; look(`tasti ${r} ${q}`); } G.go('map'); for (let o = 1; o < 7; o++) for (let i = 0; i < o; i++) { G.open = o; G.sel = i; look('mappa ' + o + i); }
         for (let i = 0; i < 6; i++) { G.start(i); G.st = 5; look('cartello ' + (i + 1)); } for (let i = 0; i < G.PAGES.length; i++) { G.manual('title'); G.pg = i; look('manuale ' + (i + 1)); } G.go('end'); G.st = 5; look('finale'); G.go('credits'); for (let s = 0; s < G.ROLL + 4; s += 0.5) { G.st = s; look('crediti ' + s); }
-        for (const i of [-1, 0, 5]) { G.start(i); G.w.t = 4000; G.w.lives = 3; menu('pause', 4); menu('over', 2); menu('done', 2 + (i < 0)); }
+        for (const i of [-1, 0, 5]) { G.start(i); G.w.t = 4000; G.w.lives = 3; menu('pause', 6); menu('over', 2); menu('done', 2 + (i < 0)); }
       } else { const i = +job; G.start(i); G.go('play'); const w = G.w; w.airT = 1e9; w.hurt = () => false;
         if (i < 0) { w.L.lessons.forEach((s, k) => { w.lesson = k; w.p.x = (s.x0 + 3) * TL; w.cam = Math.max(0, w.p.x - 500); G.t += 1; for (const q of ALL) w.give(q); look('prova ' + (k + 1)); G.t += 1; look('prova ' + (k + 1)); }); }
         else { for (let c = 3; c < w.L.gate1 - 2; c += 4) { w.p.x = c * TL; w.p.y = 200; w.p.vy = 0; w.cam = Math.max(0, w.p.x - 500); if (c % 3 === 0) for (const q of ALL) w.give(q); w.p.dice = w.p.torches = 12; w.step(1 / 60, NOINPUT); G.t += 0.5; look('colonna ' + c); G.t += 0.5; look('colonna ' + c); }

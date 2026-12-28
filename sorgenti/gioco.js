@@ -12,54 +12,82 @@
   const go = s => { G.scr = s; G.st = 0; G.m = 0; film.hidden = s === 'credits'; };
   const start = i => { G.idx = i; G.w = new World(i); go(i < 0 ? 'play' : 'card'); };
   const manual = b => { G.back = b; G.pg = 0; go('manual'); }, ui = () => Sound.play('ui');
+  // Schermo intero vero: sparisce anche la barra del browser. Esc esce; se si sta giocando, mette in pausa.
+  const doc = document, FS = { t: -1e9, ok: !!(doc.fullscreenEnabled || doc.webkitFullscreenEnabled), on: () => !!(doc.fullscreenElement || doc.webkitFullscreenElement) };
+  FS.cambia = () => { if (!FS.ok) return; FS.t = performance.now(); const el = doc.documentElement, f = FS.on() ? doc.exitFullscreen || doc.webkitExitFullscreen : el.requestFullscreen || el.webkitRequestFullscreen; try { const r = f.call(FS.on() ? doc : el); if (r && r.catch) r.catch(e => { FS.errore = String(e); }); } catch (e) { FS.errore = String(e); } };
+  for (const n of ['fullscreenchange', 'webkitfullscreenchange']) addEventListener(n, () => { fit(); if (!FS.on()) { const mio = performance.now() - FS.t < 1000; if (!mio) { FS.uscita = performance.now(); if (G.scr === 'play') go('pause'); } } }, true);
+  const voceFS = () => (FS.ok ? [[FS.on() ? 'FINESTRA' : 'TUTTO SCHERMO', FS.cambia]] : []);
   const MENU = {
-    title: () => [['GIOCA', () => go('map')], ['ALLENAMENTO', () => start(-1)], ['MANUALE', () => manual('title')], ['CREDITI', () => { G.back = 'title'; go('credits'); }]],
-    pause: () => [['CONTINUA', () => go('play')], ['MANUALE', () => manual('pause')], ['RICOMINCIA', () => start(G.idx)], G.idx < 0 ? ['TITOLO', () => go('title')] : ['LIVELLI', () => go('map')]],
+    title: () => [['GIOCA', () => go('map')], ['ALLENAMENTO', () => start(-1)], ['MANUALE', () => manual('title')], ['CREDITI', () => { G.back = 'title'; go('credits'); }], ['TASTI', () => apriTasti('title')], ...voceFS()],
+    pause: () => [['CONTINUA', () => go('play')], ['MANUALE', () => manual('pause')], ['TASTI', () => apriTasti('pause')], ...voceFS(), ['RICOMINCIA', () => start(G.idx)], G.idx < 0 ? ['TITOLO', () => go('title')] : ['LIVELLI', () => go('map')]],
     over: () => [['RIPROVA', () => start(G.idx)], ['LIVELLI', () => go('map')]],
     done: () => (G.idx < 0 ? [['GIOCA', () => go('map')], ['MANUALE', () => manual('title')], ['TITOLO', () => go('title')]] : [G.idx === 5 ? ['FINALE', () => go('end')] : ['AVANTI', () => { G.sel = G.idx + 1; start(G.sel); }], ['LIVELLI', () => go('map')]]),
   };
   // K = tasti tenuti premuti, P = appena premuti, J = controller, M = mouse (coordinate dello schermo di gioco)
   const K = {}, P = {}, J = {}, M = { x: 0, y: 0, t: -1e9 };
-  const MAP = { ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', ArrowUp: 'u', KeyW: 'u', ArrowDown: 'd', KeyS: 'd', Space: 'jump', KeyZ: 'jump', ShiftLeft: 'sprint', ShiftRight: 'sprint', KeyX: 'fire', KeyE: 'dice', KeyQ: 'torch', KeyF: 'torch' };
-  const NAV = { KeyW: 'ArrowUp', KeyA: 'ArrowLeft', KeyS: 'ArrowDown', KeyD: 'ArrowRight' };
-  const chi = code => { USO.pad = false; if (G.scr !== 'play') return; if (code.startsWith('Arrow')) { if (!USO.frecce && !USO.clic) USO.mouse = false; USO.frecce = true; } else if (NAV[code]) { USO.frecce = false; if (!USO.clic) USO.mouse = true; } else if (code === 'KeyX') USO.mouse = USO.clic = false; }; // i suggerimenti seguono i tasti in uso
+  const NAV = { KeyW: 'ArrowUp', KeyA: 'ArrowLeft', KeyS: 'ArrowDown', KeyD: 'ArrowRight' }, DAMENU = /^(Arrow|Key[WASD]$|Enter|Space|Escape|Backspace|Delete)/; // nei menu questi tasti restano sempre gli stessi
+  try { const s = localStorage.getItem('superscott-tasti'); if (s) leggiTasti(s); } catch (e) { }
+  const ricorda = () => { try { localStorage.setItem('superscott-tasti', salvaTasti()); } catch (e) { } };
+  const apriTasti = b => { G.back = b; G.kr = 0; G.kc = 0; G.asc = false; G.msg = ''; go('keys'); };
+  const chi = (a, k) => { USO.pad = false; if (G.scr !== 'play') return; if ('lrud'.includes(a) && a) { const alt = TASTI[a][1] === k; if (alt && !USO.frecce && !USO.clic) USO.mouse = false; if (!alt && !USO.clic) USO.mouse = true; USO.frecce = alt; } else if (a === 'fire') USO.mouse = USO.clic = k.startsWith('Mouse'); }; // i suggerimenti seguono i tasti in uso
+  function premi(k) { // tasto o pulsante del mouse appena premuto; vero se è stato usato dal gioco
+    const a = azioneDi(k), gioca = G.scr === 'play'; chi(a, k); if (!gioca && DAMENU.test(k)) return false;
+    if (a === 'audio') { Sound.toggle(); return true; } if (a === 'full') { FS.cambia(); return true; } if (a === 'pause' && (gioca || G.scr === 'pause')) { menuKey('Pausa'); return true; }
+    if (!a || !gioca) return false; K[k] = 1; P[a] = 1; if (a === 'fire' && k.startsWith('Mouse')) P.mira = 1; return true;
+  }
+  const ascolta = (col, k, lettera) => { // la schermata Tasti aspetta un tasto per la casella scelta
+    if (k === 'Escape') { G.asc = false; G.msg = ''; ui(); return; } if (/^(Shift|Control|Alt|Meta)/.test(k) && col === 2) return;
+    if (G.kc === 2 && col < 2) { G.msg = 'Qui va un pulsante del mouse.'; return; } if (G.kc === 3 && col < 3) { G.msg = 'Qui va un pulsante del controller.'; return; } if (G.kc < 2 && col > 1) { G.asc = false; G.msg = ''; return; }
+    G.msg = ''; const m = scriviTasto(AZ[G.kr][0], G.kc, k, lettera), no = m.includes('scegline un altro'); G.msg = m; G.asc = no; if (!no) ricorda(); ui(); // tasto vietato: resta in attesa
+  };
   addEventListener('keydown', e => {
-    if (e.metaKey || e.ctrlKey) return; if (MAP[e.code] || e.code === 'Enter' || e.code === 'Escape') e.preventDefault(); Sound.init(); if (e.repeat) return; chi(e.code);
-    if (e.code === 'KeyM') { Sound.toggle(); return; } const m = MAP[e.code]; if (m) { K[e.code] = 1; P[m] = 1; } menuKey(NAV[e.code] || e.code);
+    if (G.scr === 'keys' && G.asc) { e.preventDefault(); if (!e.repeat) ascolta(0, e.code, e.key); return; }
+    if (e.metaKey || e.ctrlKey) return; if (azioneDi(e.code) || ['Enter', 'Escape', 'Space'].includes(e.code) || e.code.startsWith('Arrow')) e.preventDefault(); Sound.init(); if (e.repeat) return;
+    if (e.code === 'Escape' && performance.now() - (FS.uscita || -1e9) < 400) return; // lo stesso Esc ha già chiuso lo schermo intero
+    if (!premi(e.code)) menuKey(NAV[e.code] || e.code);
   });
   addEventListener('keyup', e => { K[e.code] = 0; });
-  const giu = m => !!J[m] || Object.keys(MAP).some(k => MAP[k] === m && K[k]);
-  addEventListener('blur', () => { for (const k in K) K[k] = 0; M.giu = false; if (G.scr === 'play') go('pause'); });
+  const giu = m => !!J[m] || TASTI[m].slice(0, 3).some(k => k && K[k]), mirando = () => !!(TASTI.fire[2] && K[TASTI.fire[2]]);
+  addEventListener('blur', () => { for (const k in K) K[k] = 0; if (G.scr === 'play' && performance.now() - FS.t > 1000) go('pause'); });
   // Controller: disposizione standard dei browser (0 A, 1 B, 2 X, 3 Y, 6 LT, 7 RT, 9 Start, 12-15 croce)
-  const PAD = { l: [14], r: [15], u: [12], d: [13], jump: [0], fire: [2, 7], torch: [1], dice: [3], sprint: [4, 5, 6, 10], start: [9] };
+  const PRIMA = {}, MENUDIR = { l: 'ArrowLeft', r: 'ArrowRight', u: 'ArrowUp', d: 'ArrowDown' }, MENUBTN = { 0: 'Enter', 9: 'Enter', 1: 'Escape' };
   function leggiPad() {
-    const p = navigator.getGamepads && [...navigator.getGamepads()].find(q => q && q.connected && q.buttons.length > 9); if (!p) { for (const k in J) J[k] = 0; return; }
-    const ax = p.axes[0] || 0, ay = p.axes[1] || 0, on = {}; for (const k in PAD) on[k] = PAD[k].some(i => p.buttons[i] && (p.buttons[i].pressed || p.buttons[i].value > 0.4)); if (ax < -0.4) on.l = true; if (ax > 0.4) on.r = true; if (ay < -0.55) on.u = true; if (ay > 0.55) on.d = true;
-    for (const k in on) { const nuovo = on[k] && !J[k]; J[k] = on[k] ? 1 : 0; if (!nuovo) continue; USO.pad = true; Sound.init(); if (G.scr === 'play') { if (k === 'start') menuKey('KeyP'); else if (k !== 'u') P[k] = 1; } else menuKey({ l: 'ArrowLeft', r: 'ArrowRight', u: 'ArrowUp', d: 'ArrowDown', jump: 'Enter', start: 'Enter', torch: 'Escape' }[k]); }
+    const p = navigator.getGamepads && [...navigator.getGamepads()].find(q => q && q.connected && q.buttons.length > 9); if (!p) { for (const k in J) J[k] = 0; for (const k in PRIMA) PRIMA[k] = 0; return; }
+    const ax = p.axes[0] || 0, ay = p.axes[1] || 0, B = p.buttons.map(q => q.pressed || q.value > 0.4), nuovi = B.map((q, i) => q && !PRIMA[i]), on = {}; B.forEach((q, i) => { PRIMA[i] = q; }); if (nuovi.some(Boolean)) { USO.pad = true; Sound.init(); }
+    if (G.scr === 'keys' && G.asc) { const i = nuovi.indexOf(true); if (i >= 0) { if (G.kc === 3) ascolta(3, i); else ascolta(0, 'Escape'); for (const k in J) J[k] = 1; } return; }
+    for (const a in TASTI) on[a] = TASTI[a][3].some(i => B[i]); if (ax < -0.4) on.l = true; if (ax > 0.4) on.r = true; if (ay < -0.55) on.u = true; if (ay > 0.55) on.d = true;
+    const gioca = G.scr === 'play'; for (const a in on) { const nuovo = on[a] && !J[a]; J[a] = on[a] ? 1 : 0; if (!nuovo) continue; USO.pad = true; if (gioca) { if (a === 'pause') menuKey('Pausa'); else if (a === 'audio') Sound.toggle(); else if (a !== 'u') P[a] = 1; } else if (MENUDIR[a]) menuKey(MENUDIR[a]); }
+    if (!gioca) for (const i in MENUBTN) if (nuovi[i]) { menuKey(MENUBTN[i]); break; }
   }
   addEventListener('gamepaddisconnected', () => { if (USO.pad) { USO.pad = false; if (G.scr === 'play') go('pause'); } });
+  const ripristina = () => { tastiBase(); ricorda(); G.msg = 'Tasti originali ripristinati.'; ui(); };
   const MB = { title: 0, pause: 0, over: 0.5, done: 0.6 }; // attesa prima di accettare un tasto
   function menuKey(k) {
     const s = G.scr, ok = k === 'Enter' || k === 'Space', dx = k === 'ArrowRight' ? 1 : k === 'ArrowLeft' ? -1 : 0, dy = k === 'ArrowDown' ? 1 : k === 'ArrowUp' ? -1 : 0, esc = k === 'Escape' || k === 'Backspace';
-    if (MENU[s]) { const l = MENU[s](); if (dy) { G.m = (G.m + dy + l.length) % l.length; ui(); } if (ok && G.st >= MB[s]) { ui(); P.jump = 0; l[G.m][1](); } else if (s === 'pause' && (esc || k === 'KeyP')) go('play'); }
+    if (MENU[s]) { const l = MENU[s](); if (dy) { G.m = (G.m + dy + l.length) % l.length; ui(); } if (ok && G.st >= MB[s]) { ui(); P.jump = 0; l[G.m][1](); } else if (s === 'pause' && (esc || k === 'Pausa')) go('play'); }
     else if (s === 'map') { const n = G.sel + dx + dy * 3; if (dx || dy) { if (n >= 0 && n < G.open) { G.sel = n; ui(); } } if (ok) { ui(); start(G.sel); } if (esc) go('title'); }
     else if (s === 'card') { if (ok && G.st > 0.3) { P.jump = 0; go('play'); } if (esc) go('map'); }
-    else if (s === 'play') { if (k === 'KeyP' || esc) go('pause'); }
+    else if (s === 'play') { if (k === 'Pausa' || esc) go('pause'); }
+    else if (s === 'keys') {
+      if (dy) { G.kr = (G.kr + dy + AZ.length + 1) % (AZ.length + 1); G.msg = ''; ui(); } if (dx) { G.kc = (G.kc + dx + 4) % 4; G.msg = ''; ui(); }
+      if (G.kr === AZ.length) { if (ok) ripristina(); else if (k === 'Escape') { ui(); go(G.back); } }
+      else if (ok) { if (casellaFissa(AZ[G.kr][0], G.kc)) G.msg = 'Questa casella non si cambia.'; else { G.asc = true; G.msg = ''; } ui(); } else if (k === 'Backspace' || k === 'Delete') { G.msg = svuotaTasto(AZ[G.kr][0], G.kc); ricorda(); ui(); } else if (k === 'Escape') { ui(); go(G.back); }
+    }
     else if (s === 'manual') { if (dx) { G.pg = (G.pg + dx + PAGES.length) % PAGES.length; ui(); } if (esc || ok) { ui(); const b = G.back; go(b); } }
     else if (s === 'end') { if (ok && G.st > 1) { G.back = 'map'; go('credits'); } }
     else if (s === 'credits') { if (esc) go(G.back); else if (ok && G.st > 0.4) { if (G.st < ROLL) G.st = ROLL; else go(G.back); } }
   }
   const pt = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * W, (e.clientY - r.top) / r.height * H]; }, over = (x, y) => HOT.find(q => x > q.x && x < q.x + q.w && y > q.y && y < q.y + q.h);
   const MIRINO = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><g fill="none" stroke-linecap="round"><g stroke="#14101c" stroke-width="6"><circle cx="16" cy="16" r="8.5"/><path d="M16 3v6M16 23v6M3 16h6M23 16h6"/></g><g stroke="#fff6e0" stroke-width="2.6"><circle cx="16" cy="16" r="8.5"/><path d="M16 3v6M16 23v6M3 16h6M23 16h6"/></g></g><circle cx="16" cy="16" r="2.4" fill="#d63a2c"/></svg>')}") 16 16, crosshair`;
-  let cursore = ''; const puntatore = now => { const s = G.scr === 'play' ? (now - M.t > 2500 && !M.giu ? 'none' : MIRINO) : over(M.x, M.y) ? 'pointer' : 'default'; if (s !== cursore) document.body.style.cursor = cursore = s; }; // mirino in partita, nascosto se il mouse sta fermo
+  let cursore = ''; const puntatore = now => { const s = G.scr === 'play' ? (now - M.t > 2500 && !mirando() ? 'none' : MIRINO) : over(M.x, M.y) ? 'pointer' : 'default'; if (s !== cursore) document.body.style.cursor = cursore = s; }; // mirino in partita, nascosto se il mouse sta fermo
   const muovi = e => { [M.x, M.y] = pt(e); M.t = performance.now(); };
   addEventListener('pointermove', e => { muovi(e); const q = over(M.x, M.y); if (!q || q.i === undefined) return; if (MENU[G.scr]) G.m = q.i; else if (G.scr === 'map') G.sel = q.i; });
-  addEventListener('pointerdown', e => {
-    muovi(e); Sound.init(); USO.pad = false;
-    if (G.scr === 'play') { if (e.button === 0) { M.giu = true; P.fire = P.mira = 1; USO.mouse = USO.clic = true; } else if (e.button === 2) P.torch = 1; return; } if (e.button !== 0) return;
+  addEventListener('mousedown', e => { // mousedown e non pointerdown: arriva per ogni pulsante, anche se un altro è già premuto
+    muovi(e); Sound.init(); USO.pad = false; const k = 'Mouse' + e.button; if (e.button === 1) e.preventDefault(); if (e.button > 2) return;
+    if (G.scr === 'keys' && G.asc) return ascolta(2, k); if (G.scr === 'play') { premi(k); return; } if (e.button !== 0) return;
     const q = over(M.x, M.y); if (q) { if (q.f) return q.f(); if (MENU[G.scr]) G.m = q.i; if (G.scr === 'map') G.sel = q.i; menuKey('Enter'); } else if (['card', 'end', 'credits'].includes(G.scr)) menuKey('Enter');
   });
-  for (const n of ['pointerup', 'pointercancel']) addEventListener(n, e => { if (e.button <= 0) M.giu = false; });
+  addEventListener('mouseup', e => { K['Mouse' + e.button] = 0; });
   addEventListener('contextmenu', e => e.preventDefault());
 
   // ---------- pezzi comuni ----------
@@ -77,7 +105,7 @@
   function title() {
     drawSky(c, 'prateria', false, 330 + G.t * 5, G.t); terra('titolo', 'prateria', false, 1.5, -166, (x, y) => y >= (x >= 9 ? 9 : 11)); veil(c, 0.88, 120, 760);
     scott(968, 483, 2.65, { happy: G.t % 9 < 3 }); logotitolo(c, 40, 34, 0.96);
-    txt(c, 'Un cane. Sei livelli. Troppi gatti.', 70, 352, 21, { w: 500, col: UI.cream }); menuList(c, MENU.title().map(q => q[0]), G.m, 62, 384, 336); hints(c, [[['↑', '↓'], 'scegli'], [['INVIO'], 'conferma'], [['M'], Sound.muted ? 'accendi audio' : 'spegni audio']], 72, 688, UI.cream);
+    txt(c, 'Un cane. Sei livelli. Troppi gatti.', 70, 352, 21, { w: 500, col: UI.cream }); menuList(c, MENU.title().map(q => q[0]), G.m, 62, 378, 336, { h: 44, gap: 4 }); hints(c, [[['↑', '↓'], 'scegli'], [['INVIO'], 'conferma'], [[nomeTasto(TASTI.audio.find(Boolean))], Sound.muted ? 'accendi audio' : 'spegni audio'], ...(FS.ok ? [[[nomeTasto(TASTI.full.find(Boolean))], FS.on() ? 'torna in finestra' : 'tutto schermo']] : [])], 72, 688, UI.cream);
   }
   const panel = i => ({ x: 40 + (i % 3) * 408, y: 112 + Math.floor(i / 3) * 272, w: 384, h: 248 }), THUMB = [];
   function thumb(i) { const L = LEVELS[i], q = c; THUMB[i] = tela(384, 192, g => { const k = 0.44, hard = i > 2, z = L.zone; SCENA.key = ''; const r = RES; g.scale(k, k); g.translate(-(i * 90 % 300), -190); g.beginPath(); g.rect(0, 0, 1280, 720); g.save(); drawSky(g, z, hard, i * 260, 1); g.restore(); const P = (hard ? HARD : PAL)[z], w = { W: 40, zone: z, hard, tile: (x, y) => (y >= 12 ? 1 : 0) }; for (let n = 0; n < 3; n++) { g.save(); g.translate(n * CH * TL, 0); g.beginPath(); g.rect(-1, 0, CH * TL + 1, 720); g.clip(); drawChunk(g, w, P, n); g.restore(); } }, 1.5); }
@@ -98,7 +126,7 @@
     txt(c, 'Boss: ' + BN[L.boss], 72, y - 20, 22, { w: 600, col: UI.cream }); const m = rich(c, L.tip, 0, 0, { size: 22, max: 500, dry: 1 }); slab(c, 72, y + 12, 548, m.h + 40, { fill: UI.cream, name: 'consiglio' }); rich(c, L.tip, 96, y + 32, { size: 22, max: 500 }); hints(c, [[['INVIO'], 'parti'], [['ESC'], 'livelli']], 72, 688, UI.cream);
   }
   function modal(t, col, sub, hero) { // finestra centrale con titolo, figura e menu
-    veil(c, 0.62); const l = MENU[G.scr]().map(q => q[0]), h = 104 + (sub ? 40 : 0) + l.length * 56 + 24, y = 360 - h / 2, x = 640 - 320; slab(c, x, y, 640, h, { fill: UI.night, cut: 24, sh: 10, name: 'finestra', tex: g => { retino(g, x, y + h * 0.3, 640, h * 0.7, 'rgba(214,58,44,.26)', 1, 13); } }); heading(c, t, x + 40, y + 76, 54, { rot: 0, col }); if (sub) txt(c, sub, x + 40, y + 116, 20, { w: 500, col: UI.cream }); menuList(c, l, G.m, x + 32, y + 104 + (sub ? 40 : 0), 300); if (hero) hero(x + 474, y + h - 28);
+    veil(c, 0.62); const l = MENU[G.scr]().map(q => q[0]), h = 104 + (sub ? 40 : 0) + l.length * 56 + 24, y = 360 - h / 2, x = 640 - 320; slab(c, x, y, 640, h, { fill: UI.night, cut: 24, sh: 10, name: 'finestra', tex: g => { retino(g, x, y + h * 0.3, 640, h * 0.7, 'rgba(214,58,44,.26)', 1, 13); } }); heading(c, t, x + 40, y + 76, 54, { rot: 0, col }); if (sub) txt(c, sub, x + 40, y + 116, 20, { w: 500, col: UI.cream }); menuList(c, l, G.m, x + 32, y + 104 + (sub ? 40 : 0), 328); if (hero) hero(x + 484, y + h - 28);
   }
   const mmss = t => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
   function end() {
@@ -109,19 +137,32 @@
   // ---------- manuale ----------
   const mole = o => () => drawMole(c, { t: 1, ...o });
   const PAGES = [['COMANDI', pComandi], ['COME SI VINCE', pRegole], ['POTERI E CIBO', pPoteri], ['NEMICI', pNemici], ['BOSS', pBoss]];
+  const COLT = [[392, 200, 'TASTO'], [608, 200, 'ALTERNATIVO'], [824, 160, 'MOUSE'], [1000, 240, 'CONTROLLER']];
+  function schermoTasti() { // ogni casella si cambia: Invio o clic, poi il tasto nuovo
+    c.fillStyle = UI.paper; c.fillRect(0, 0, W, H); retino(c, 0, 520, W, 200, 'rgba(214,58,44,.13)', 1, 14); poly(c, [[0, 0], [W, 0], [W, 88], [0, 88]], UI.night); txt(c, 'TASTI', 40, 57, 34, { w: 900, col: UI.yel, tr: 0.02 });
+    txt(c, G.asc && !G.msg ? (G.kc === 2 ? 'Premi un pulsante del mouse. Esc per annullare.' : G.kc === 3 ? 'Premi un pulsante del controller. Esc per annullare.' : 'Premi il tasto nuovo. Esc per annullare.') : G.msg || 'Scegli una casella e premi il tasto che vuoi.', 200, 52, 20, { w: 600, col: G.asc || G.msg ? UI.yel : UI.cream, max: 800 });
+    slant(c, 1040, 24, 200, 40, G.kr === AZ.length ? UI.yel : UI.cream); mark(c, 'pannello', 1050, 24, 180, 40, 'ripristina'); txt(c, 'RIPRISTINA', 1140, 50, 17, { w: 700, align: 'center' }); HOT.push({ x: 1040, y: 16, w: 200, h: 56, f: ripristina });
+    for (const [x, , n] of COLT) txt(c, n, x + 12, 116, 14, { w: 700, tr: 0.08, col: UI.mut });
+    AZ.forEach(([a, n], i) => { const y = 126 + i * 44, Y = y + 22; if (i === G.kr) { c.fillStyle = 'rgba(242,182,50,.28)'; c.fillRect(40, y, 1200, 44); } c.fillStyle = 'rgba(20,16,28,.14)'; c.fillRect(40, y, 1200, 1.5); txt(c, n, 56, y + 30, 20, { w: 700 });
+      COLT.forEach(([x, w], j) => { const fissa = casellaFissa(a, j), sel = i === G.kr && j === G.kc, v = j === 3 ? ('lrud'.includes(a) ? ['LEVETTA'] : TASTI[a][3].slice(0, 4).map(nomePad)) : [TASTI[a][j]].filter(Boolean).map(nomeTasto);
+        if (sel) box(c, x, y + 3, w, 38, 8, G.asc ? UI.yel : UI.cream, 3); else if (!fissa) box(c, x, y + 4, w, 36, 8, 'rgba(255,246,224,.75)', 0); if (sel && G.asc) txt(c, '…', x + 12, y + 28, 26, { w: 800 }); else { c.save(); if (fissa) c.globalAlpha = 0.45; if (v.length) tastiInFila(c, v, x + 12, Y, 27, w - 24); else txt(c, '–', x + 14, y + 29, 20, { w: 600, col: UI.mut }); c.restore(); }
+        HOT.push({ x, y, w, h: 44, f: () => { G.kr = i; G.kc = j; G.msg = ''; menuKey('Enter'); } }); }); });
+    hints(c, [[['↑', '↓', '←', '→'], 'scegli'], [['INVIO'], 'cambia'], [['CANC'], 'svuota'], [['ESC'], 'chiudi']], 40, 688, INK);
+  }
   function manuale() {
     c.fillStyle = UI.paper; c.fillRect(0, 0, W, H); retino(c, 0, 520, W, 200, 'rgba(214,58,44,.13)', 1, 14); poly(c, [[0, 0], [W, 0], [W, 88], [0, 88]], UI.night); txt(c, 'MANUALE', 40, 57, 34, { w: 900, col: UI.yel, tr: 0.02 }); let x = 268;
     PAGES.forEach(([n, f], i) => { c.font = fnt(700, 17); const w = c.measureText(n).width + 48, on = i === G.pg; if (on) { slant(c, x, 24, w, 40, UI.yel); mark(c, 'pannello', x, 24, w, 40, 'linguetta'); } txt(c, n, x + w / 2 + 4, 50, 17, { w: 700, col: on ? INK : UI.cream, align: 'center' }); HOT.push({ x, y: 16, w, h: 56, f: () => { G.pg = i; ui(); } }); x += w + 8; }); PAGES[G.pg][1]();
     hints(c, [[['←', '→'], 'cambia pagina'], [['ESC'], 'chiudi']], 40, 688, INK); txt(c, `${G.pg + 1} / ${PAGES.length}`, 1240, 694, 17, { w: 600, align: 'right' });
   }
   function pComandi() {
-    const L = [['Muoviti', 'In acqua nuoti in ogni direzione.', ['A', 'D', '←', '→'], 0, ['LEVETTA']], ['Salta', 'Tieni premuto: più in alto. Con le ali, plani.', ['SPAZIO', 'W', '↑'], 0, ['(A)']], ['Sprint', `Dura ${CFG.STAMINA} secondi. Si ricarica camminando.`, ['SHIFT'], 0, ['LT']], ['Spara', 'Col mouse miri dove vuoi. Serve un oggetto da lanciare.', ['X'], 'CLIC', ['(X)', 'RT']], ['Torcia', `Acceca le talpe per ${S.torch} secondi.`, ['Q', 'F'], 'DESTRO', ['(B)']], ['Dado', `Rotola ${S.dice} secondi, poi dà un oggetto a caso.`, ['E'], 0, ['(Y)']], ['Scendi', 'Dalle piattaforme di legno.', ['S', '↓'], 0, ['↓']], ['Pausa', 'Da lì riapri questo manuale.', ['ESC', 'P'], 0, ['START']], ['Audio', 'Accende e spegne musica ed effetti.', ['M'], 0, []]];
+    const kb = (...a) => [0, 1].flatMap(i => a.map(q => TASTI[q][i])).filter(Boolean).map(nomeTasto).filter((q, i, l) => l.indexOf(q) === i), mo = (...a) => a.map(q => TASTI[q][2]).filter(Boolean).map(nomeTasto), pd = a => TASTI[a][3].slice(0, 2).map(nomePad);
+    const L = [['Muoviti', 'In acqua nuoti in ogni direzione.', kb('l', 'r'), mo('l', 'r'), ['LEVETTA']], ['Salta', 'Tieni premuto: più in alto. Con le ali, plani.', kb('jump', 'u'), mo('jump', 'u'), pd('jump')], ['Sprint', `Dura ${CFG.STAMINA} secondi. Si ricarica camminando.`, kb('sprint'), mo('sprint'), pd('sprint')], ['Spara', 'Col mouse miri dove vuoi. Serve un oggetto da lanciare.', kb('fire'), mo('fire'), pd('fire')], ['Torcia', `Acceca le talpe per ${S.torch} secondi.`, kb('torch'), mo('torch'), pd('torch')], ['Dado', `Rotola ${S.dice} secondi, poi dà un oggetto a caso.`, kb('dice'), mo('dice'), pd('dice')], ['Scendi', 'Dalle piattaforme di legno.', kb('d'), mo('d'), ['↓']], ['Pausa', 'Da lì riapri questo manuale.', ['ESC', ...kb('pause')], mo('pause'), pd('pause')], ['Tutto schermo', 'Nasconde la barra del browser. Esc per uscire.', kb('full'), mo('full'), []], ['Audio', 'Accende e spegne musica ed effetti.', kb('audio'), mo('audio'), pd('audio')]];
     [['TASTIERA', 424], ['MOUSE', 620], ['CONTROLLER', 728]].forEach(([s, x]) => txt(c, s, x, 126, 14, { w: 700, tr: 0.08, col: UI.mut }));
-    L.forEach(([n, d, k, m, p], i) => { const y = 138 + i * 57, Y = y + 28; c.fillStyle = 'rgba(20,16,28,.14)'; c.fillRect(40, y, 832, 1.5); txt(c, n, 40, y + 26, 21, { w: 700 }); txt(c, d, 40, y + 46, 15, { w: 500, col: '#3a3044', max: 368 }); let x = 424; for (const q of k) x += keycap(c, q, x, Y, 32) + 6; if (m) keycap(c, m, 632, Y, 38); x = 728; for (const q of p) x += keycap(c, q, x, Y, 32) + 6; });
+    L.forEach(([n, d, k, m, p], i) => { const y = 138 + i * 52, Y = y + 26; c.fillStyle = 'rgba(20,16,28,.14)'; c.fillRect(40, y, 832, 1.5); txt(c, n, 40, y + 24, 20, { w: 700 }); txt(c, d, 40, y + 43, 15, { w: 500, col: '#3a3044', max: 368 }); tastiInFila(c, k, 424, Y, 32, 192); tastiInFila(c, m, 632, Y, 36, 84); tastiInFila(c, p, 728, Y, 32, 144); });
     slab(c, 912, 112, 328, 432, { fill: '#8fc6bd', cut: 20, name: 'figura', tex: g => { g.save(); g.translate(620, 30); g.scale(0.74, 0.74); g.drawImage(SCENA.key.startsWith('prateria0') ? SCENA.l[1][1] : layersFor('prateria', false)[1][1], 0, 0, LW, 720); g.restore(); g.fillStyle = PAL.prateria.top; g.fillRect(912, 490, 328, 60); g.fillStyle = PAL.prateria.topD; g.fillRect(912, 504, 328, 50); line(g, [[912, 490], [1240, 490]], 4); g.save(); g.setLineDash([10, 9]); g.lineCap = 'butt'; g.strokeStyle = UI.cream; g.lineWidth = 3.5; g.beginPath(); g.moveTo(1158, 344); g.lineTo(1179, 232); g.stroke(); g.restore(); } });
     scott(1034, 490, 1.2, { mode: 'idle', weapon: 'fire' }); at(1187, 190, 1, () => { for (const [q, w] of [[INK, 9], [UI.cream, 4]]) { c.strokeStyle = q; c.lineWidth = w; c.beginPath(); c.arc(0, 0, 21, 0, 7); for (const [a, b] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) { c.moveTo(a * 17, b * 17); c.lineTo(a * 33, b * 33); } c.stroke(); } ell(c, 0, 0, 5, 5, UI.red); });
     keycap(c, 'CLIC', 936, 164, 44); txt(c, 'Mira e spara', 980, 171, 22, { w: 700 });
-    txt(c, 'Su PlayStation', 912, 580, 17, { w: 700 }); txt(c, 'A croce, B cerchio, X quadrato, Y triangolo', 912, 604, 16, { w: 500, max: 328, col: '#3a3044' });
+    txt(c, 'Su PlayStation', 912, 580, 17, { w: 700 }); txt(c, 'A croce, B cerchio, X quadrato, Y triangolo', 912, 604, 16, { w: 500, max: 328, col: '#3a3044' }); txt(c, 'Vuoi altri tasti?', 912, 640, 17, { w: 700 }); txt(c, 'Li cambi dalla voce Tasti del menu.', 912, 664, 16, { w: 500, max: 328, col: '#3a3044' });
   }
   function cell(x, y, w, h, n, d, art, o = {}) { // scheda: figura a sinistra, testo centrato in altezza a destra
     const aw = o.aw || 120, fs = o.fs || 17, X = x + aw + 20, mw = w - aw - 40; slab(c, x, y, w, h, { fill: UI.cream, cut: 14, sh: 5, name: n, tex: g => { g.fillStyle = o.bg || '#e9d9ba'; g.fillRect(x, y, aw, h); g.save(); g.beginPath(); g.rect(x, y, aw, h); g.clip(); retino(g, x, y + h * 0.5, aw, h * 0.5, 'rgba(20,16,28,.12)', 1, 8); g.translate(x + aw / 2 + (o.dx || 0), y + (o.ay || h / 2)); g.scale(o.k || 1, Math.abs(o.k || 1)); art(); g.restore(); line(g, [[x + aw, y], [x + aw, y + h]], 2.4); } });
@@ -155,15 +196,15 @@
     const k = clamp((G.st - ROLL) * 1.2, 0, 1); c.save(); c.globalAlpha = k; const h = CFG.LOGO === 'A' ? 200 : 130; logo(c, 640, 330 - h / 2 - 40, h, '#ffffff'); txt(c, 'Designed by Edo', 640, 330 + h / 2 + 60, 44, { w: 500, col: '#ffffff', align: 'center' }); c.restore(); if (G.st > ROLL + 1.5) hints(c, [[['INVIO'], 'fine']], W - 40, 688, '#ffffff', 'right');
   }
   function draw() {
-    HOT = []; c.setTransform(scale, 0, 0, scale, 0, 0); c.lineCap = c.lineJoin = 'round'; if (AUDIT) { AUDIT.c = c; AUDIT.k = scale; AUDIT.l = []; } const s = G.scr, f = { load, title, map, card, manual: manuale, end, credits }[s]; if (f) return f();
+    HOT = []; c.setTransform(scale, 0, 0, scale, 0, 0); c.lineCap = c.lineJoin = 'round'; if (AUDIT) { AUDIT.c = c; AUDIT.k = scale; AUDIT.l = []; } const s = G.scr, f = { load, title, map, card, manual: manuale, keys: schermoTasti, end, credits }[s]; if (f) return f();
     drawWorld(c, G.w, G.t, s === 'play'); if (s === 'pause') modal('PAUSA', UI.yel, '', (x, y) => scott(x, y, 1.25, {})); if (s === 'over') modal('FINE DELLE VITE', '#ff7a66', 'Riprova: Scott non molla mai.', (x, y) => scott(x, y, 0.98, { hurt: 1 })); if (s === 'done') modal(G.idx < 0 ? 'SEI PRONTO!' : 'LIVELLO SUPERATO!', '#a6e07a', G.idx < 0 ? 'Allenamento finito in ' + mmss(G.w.t) : `Tempo ${mmss(G.w.t)}   ·   Vite rimaste ${G.w.lives} su ${CFG.LIVES}`, (x, y) => scott(x, y, G.idx < 0 ? 1.15 : 0.98, { happy: 1 }));
   }
   G.step = dt => {
-    const w = G.w; const su = giu('u'); w.step(dt, { l: giu('l'), r: giu('r'), u: su, d: giu('d'), jump: giu('jump') || (!w.water && !J.u && su), jumpP: P.jump || (!w.water && P.u), sprint: giu('sprint'), fireP: P.fire || M.giu || giu('fire'), aim: M.giu || P.mira ? { x: M.x + w.cam, y: M.y } : null, diceP: P.dice, torchP: P.torch }); for (const k in P) P[k] = 0;
+    const w = G.w; const su = giu('u'); w.step(dt, { l: giu('l'), r: giu('r'), u: su, d: giu('d'), jump: giu('jump') || (!w.water && !J.u && su), jumpP: P.jump || (!w.water && P.u), sprint: giu('sprint'), fireP: P.fire || giu('fire'), aim: mirando() || P.mira ? { x: M.x + w.cam, y: M.y } : null, diceP: P.dice, torchP: P.torch }); for (const k in P) P[k] = 0;
     for (const s of new Set(w.events)) Sound.play(s); w.events.length = 0;
     if (w.state === 'over') go('over'); if (w.state === 'complete') { if (G.idx >= 0 && G.idx + 2 > G.open) { G.open = Math.min(6, G.idx + 2); save(); } go('done'); }
   };
-  Object.assign(G, { draw, start, go, manual, ROLL, PAGES, USO }); Object.defineProperty(G, 'audit', { set(v) { AUDIT = v ? { l: [], c, k: scale } : null; }, get() { return AUDIT && AUDIT.l; } }); let last = 0, acc = 0;
+  Object.assign(G, { draw, start, go, manual, ROLL, PAGES, USO, FS }); Object.defineProperty(G, 'audit', { set(v) { AUDIT = v ? { l: [], c, k: scale } : null; }, get() { return AUDIT && AUDIT.l; } }); let last = 0, acc = 0;
   function frame(now) {
     const dt = Math.min(0.1, (now - last) / 1000 || 0); last = now; leggiPad(); puntatore(now); if (!G.freeze) { G.t += dt; G.st += dt; }
     if (G.scr === 'play' && !G.hold) { acc += dt; while (acc >= 1 / 60 && G.scr === 'play') { G.step(1 / 60); acc -= 1 / 60; } } else { acc = 0; for (const k in P) P[k] = 0; }

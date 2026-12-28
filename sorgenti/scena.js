@@ -83,7 +83,7 @@ const HUDP = { fill: 'rgba(24,18,34,.86)', lw: 0, sh: 0 };
 function segBar(c, x, y, w, h, k, n, col, bg = 'rgba(255,246,224,.16)') { const g = 2, q = (w - g * (n - 1)) / n; for (let i = 0; i < n; i++) { const X = x + i * (q + g), f = clamp(k * n - i, 0, 1); slant(c, X, y, q, h, bg); if (f > 0) { slant(c, X, y, q * f, h, col); slant(c, X + h * 0.13, y, q * f, h * 0.4, 'rgba(255,255,255,.28)'); } } }
 function slot(c, x, y, k, t, o) { // casella di un potere: anello del tempo, tasto, quantità
   slab(c, x, y, 56, 56, { ...HUDP, cut: 10, name: 'casella' }); c.save(); c.translate(x + 28, y + 28); if (k === 'vul') { c.translate(0, 17); c.scale(0.2, 0.2); drawVulcane(c, t); } else { c.scale(0.74, 0.74); icon[k](c, t); } c.restore();
-  if (o.k !== undefined) { c.fillStyle = 'rgba(255,246,224,.2)'; c.fillRect(x + 6, y + 48, 44, 4); c.fillStyle = k === 'purple' ? '#b98cff' : UI.yel; c.fillRect(x + 6, y + 48, 44 * clamp(o.k, 0, 1), 4); } if (o.key) keycap(c, o.key, x + 40, y + 6, 20); if (o.s) txt(c, o.s, x + 52, y + 74, 14, { w: 700, col: UI.cream, align: 'right', out: 4 });
+  if (o.k !== undefined) { c.fillStyle = 'rgba(255,246,224,.2)'; c.fillRect(x + 6, y + 48, 44, 4); c.fillStyle = k === 'purple' ? '#b98cff' : UI.yel; c.fillRect(x + 6, y + 48, 44 * clamp(o.k, 0, 1), 4); } if (o.key) keycap(c, o.key, Math.min(x + 40, x + 60 - keycap(c, o.key, 0, 0, 20, 1)), y + 6, 20); if (o.s) txt(c, o.s, x + 52, y + 74, 14, { w: 700, col: UI.cream, align: 'right', out: 4 });
 }
 function drawHUD(c, w, t) {
   const p = w.p, T = CFG.T; c.save(); c.lineJoin = 'round'; slab(c, 16, 16, 352, 88, { ...HUDP, cut: 16, name: 'stato' });

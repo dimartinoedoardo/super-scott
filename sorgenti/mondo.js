@@ -527,7 +527,7 @@ class World {
         else { if (b.n === 1) { b.n = 2; this.snd('bite'); this.shake = 0.4; if (hit(b.z, { x: p.x + 14, y: p.y + 14, w: p.w - 28, h: p.h - 28 })) { this.text('GNAM!', cx(p), p.y - 20, '#ff5a4d', 60); this.p.eaten = true; this.die(); return; } } b.x += b.dir * 1500 * dt * (b.t < w + 0.33 ? 1 : 0); }
         if (b.t > w + 0.7) { b.x = clamp(b.x, x0, x1); idle(); } break;
       }
-      case 'subs': face(); if (b.n < 3 && b.t > 0.9 + b.n * 0.55) { const s = -Math.sign(b.dir), L = b.n ? b.ys : (b.ys = []); let y = b.n === 1 ? cy(p) : rnd(2.7, 12) * TL; for (let i = 0; b.n === 2 && i < 40 && L.some(q => Math.abs(q - y) < 3.2 * TL); i++) y = rnd(2.7, 12.4) * TL; L.push(y); b.n++; /* il terzo non chiude mai il varco fra i primi due */ this.shot('sub', s > 0 ? A + 27 * TL + 40 : A - 40, y, -s * 330, 0, { dmg: D.sub, r: 24, hw: 48, life: 5 }); this.snd('sub'); } if (b.t > 2.9) idle(); break;
+      case 'subs': face(); if (b.n < 3 && b.t > 0.9 + b.n * 0.55) { const s = -Math.sign(b.dir), L = b.n ? b.ys : (b.ys = []); let y = b.n === 1 ? cy(p) : rnd(2.7, 12) * TL; for (let i = 0; b.n === 2 && i < 40 && L.some(q => Math.abs(q - y) < 3.2 * TL); i++) y = rnd(2.7, 12.4) * TL; if (b.n === 2 && L.some(q => Math.abs(q - y) < 3.2 * TL)) y = L[0]; L.push(y); b.n++; /* il terzo non chiude mai il varco fra i primi due */ this.shot('sub', s > 0 ? A + 27 * TL + 40 : A - 40, y, -s * 330, 0, { dmg: D.sub, r: 24, hw: 48, life: 5 }); this.snd('sub'); } if (b.t > 2.9) idle(); break;
     }
     // contatto e colpi in testa
     const box = this.water ? b : { x: b.x + 8, y: b.y + (b.st === 'tired' ? 26 : 0), w: b.w - 16, h: b.h - (b.st === 'tired' ? 26 : 0) };

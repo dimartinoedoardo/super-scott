@@ -9,22 +9,26 @@ function txt(c, s, x, y, size, o = {}) { // y = linea di base
 }
 // Nei testi i comandi si scrivono per azione, per esempio [SPARA]: qui diventano i tasti che il giocatore sta usando.
 const USO = { pad: false, frecce: false, mouse: true, clic: false };
+const primo = (a, alt) => { const T = TASTI[a], k = (alt ? T[1] || T[0] : T[0] || T[1]) || T[2]; return `[${nomeTasto(k)}]`; }, pad = a => (TASTI[a][3].length ? `[${nomePad(TASTI[a][3][0])}]` : primo(a));
 const AZIONI = {
-  MUOVI: () => (USO.pad ? '[LEVETTA]' : USO.frecce ? '[←] [→]' : '[A] [D]'), NUOTA: () => (USO.pad ? '[LEVETTA]' : USO.frecce ? '[←] [↑] [↓] [→]' : '[W] [A] [S] [D]'), SCENDI: () => (USO.pad || USO.frecce ? '[↓]' : '[S]'),
-  SALTA: () => (USO.pad ? '[(A)]' : '[SPAZIO]'), SPRINT: () => (USO.pad ? '[LT]' : '[SHIFT]'), SPARA: () => (USO.pad ? '[(X)]' : USO.mouse ? '[CLIC]' : '[X]'), TORCIA: () => (USO.pad ? '[(B)]' : '[Q]'), DADO: () => (USO.pad ? '[(Y)]' : '[E]'), MIRA: () => (USO.pad || !USO.mouse ? '' : ' Mira col mouse.'),
+  MUOVI: () => (USO.pad ? '[LEVETTA]' : primo('l', USO.frecce) + ' ' + primo('r', USO.frecce)), NUOTA: () => (USO.pad ? '[LEVETTA]' : ['u', 'l', 'd', 'r'].map(a => primo(a, USO.frecce)).join(' ')), SCENDI: () => (USO.pad ? '[↓]' : primo('d', USO.frecce)),
+  SALTA: () => (USO.pad ? pad : primo)('jump'), SPRINT: () => (USO.pad ? pad : primo)('sprint'), SPARA: () => (USO.pad ? pad('fire') : USO.mouse && TASTI.fire[2] ? `[${nomeTasto(TASTI.fire[2])}]` : primo('fire')), TORCIA: () => (USO.pad ? pad : primo)('torch'), DADO: () => (USO.pad ? pad : primo)('dice'), MIRA: () => (USO.pad || !USO.mouse || !TASTI.fire[2] ? '' : ' Mira col mouse.'),
 };
 const tasti = s => s.replace(/\[([A-Z]+)\]/g, (m, k) => (AZIONI[k] ? AZIONI[k]() : m)), tasto = k => AZIONI[k]().slice(1, -1), MENUPAD = { INVIO: '(A)', ESC: '(B)' };
 const PADCOL = { A: '#7cc25a', B: '#ff6a55', X: '#6fb4ea', Y: '#f2b632' };
 function keycap(c, k, x, y, h, dry) { // tasto; y = centro; restituisce la larghezza
-  if (k === 'CLIC' || k === 'DESTRO') { // mouse con il pulsante da premere in rosso
-    const w = h * 0.72; if (dry) return w; const r = w / 2, Y = y - h / 2; c.save(); c.beginPath(); c.roundRect(x, Y, w, h, r); c.fillStyle = UI.cream; c.fill(); c.save(); c.clip(); c.fillStyle = UI.red; c.fillRect(k === 'CLIC' ? x : x + r, Y, r, h * 0.42); c.restore(); c.strokeStyle = INK; c.lineWidth = Math.max(1.6, h * 0.07); c.stroke(); c.beginPath(); c.moveTo(x, Y + h * 0.42); c.lineTo(x + w, Y + h * 0.42); c.moveTo(x + r, Y); c.lineTo(x + r, Y + h * 0.42); c.stroke(); c.restore(); return w;
+  if (k === 'CLIC' || k === 'DESTRO' || k === 'ROTELLA') { // mouse con il pulsante da premere in rosso
+    const w = h * 0.72; if (dry) return w; const r = w / 2, Y = y - h / 2; c.save(); c.beginPath(); c.roundRect(x, Y, w, h, r); c.fillStyle = UI.cream; c.fill(); c.save(); c.clip(); c.fillStyle = UI.red; if (k !== 'ROTELLA') c.fillRect(k === 'CLIC' ? x : x + r, Y, r, h * 0.42); c.restore(); c.strokeStyle = INK; c.lineWidth = Math.max(1.6, h * 0.07); c.stroke(); c.beginPath(); c.moveTo(x, Y + h * 0.42); c.lineTo(x + w, Y + h * 0.42); c.moveTo(x + r, Y); c.lineTo(x + r, Y + h * 0.42); c.stroke(); if (k === 'ROTELLA') box(c, x + r - h * 0.09, Y + h * 0.1, h * 0.18, h * 0.26, h * 0.09, UI.red, Math.max(1.4, h * 0.05)); c.restore(); return w;
   }
-  if (k[0] === '(') { // pulsante tondo del controller
+  if (k[0] === '(' && k.length === 3) { // pulsante tondo del controller
     if (dry) return h; const q = k[1]; c.save(); c.beginPath(); c.arc(x + h / 2, y, h * 0.48, 0, 7); c.fillStyle = PADCOL[q]; c.fill(); c.strokeStyle = INK; c.lineWidth = Math.max(1.6, h * 0.07); c.stroke(); c.font = fnt(800, h * 0.58); c.textAlign = 'center'; c.textBaseline = 'alphabetic'; c.fillStyle = INK; c.fillText(q, x + h / 2, y + h * 0.205); c.restore(); return h;
   }
   const arrow = '←→↑↓'.indexOf(k), fs = h * 0.56; c.save(); c.font = fnt(700, fs); const w = arrow >= 0 || k.length === 1 ? h : c.measureText(k).width + h * 0.7; if (!dry) {
     box(c, x, y - h / 2 + h * 0.12, w, h, h * 0.2, INK); box(c, x, y - h / 2, w, h * 0.94, h * 0.2, UI.cream, Math.max(1.6, h * 0.07)); if (arrow >= 0) { c.translate(x + w / 2, y - h * 0.03); c.rotate([Math.PI, 0, -Math.PI / 2, Math.PI / 2][arrow]); poly(c, [[-h * 0.17, -h * 0.22], [h * 0.24, 0], [-h * 0.17, h * 0.22]], INK); } else { c.fillStyle = INK; c.textAlign = 'center'; c.textBaseline = 'alphabetic'; c.fillText(k, x + w / 2, y - h * 0.03 + fs * 0.35); }
   } c.restore(); return w;
+}
+function tastiInFila(c, l, x, y, h, max) { // fila di tasti; se non ci stanno si rimpiccioliscono insieme
+  const w = l.reduce((a, q) => a + keycap(c, q, 0, 0, h, 1) + 6, -6), k = Math.min(1, max / Math.max(1, w)); for (const q of l) x += keycap(c, q, x, y, h * k) + 6 * k;
 }
 const RIGHE = new Map();
 function layout(c, s, size, max, w) { // righe bilanciate: nessuna parola resta sola in fondo

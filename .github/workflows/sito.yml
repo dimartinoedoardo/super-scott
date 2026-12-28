@@ -31,7 +31,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        prova: [ingombri, comandi chromium, comandi webkit, percorso menu, percorso trama, percorso altro]
+        prova: [ingombri, comandi chromium, comandi webkit, tasti chromium, tasti webkit, schermo-intero chromium, schermo-intero webkit, percorso menu, percorso trama, percorso altro]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7

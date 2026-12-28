@@ -1,7 +1,7 @@
 // Unisce i sorgenti in una sola pagina che funziona anche senza rete: node costruisci.js
 // Il risultato va in dist/, insieme ai file fissi di sito/ (icona e anteprima per i link condivisi).
 const fs = require('fs'), path = require('path'), d = path.join(__dirname, 'sorgenti');
-const js = ['config', 'livelli', 'mondo', 'disegni', 'personaggi', 'sfondi', 'interfaccia', 'audio', 'scena', 'gioco'].map(f => fs.readFileSync(path.join(d, f + '.js'), 'utf8')).join('\n');
+const js = ['config', 'tasti', 'livelli', 'mondo', 'disegni', 'personaggi', 'sfondi', 'interfaccia', 'audio', 'scena', 'gioco'].map(f => fs.readFileSync(path.join(d, f + '.js'), 'utf8')).join('\n');
 const font = fs.readFileSync(path.join(d, 'font/Jost-variabile.ttf')).toString('base64'), ofl = fs.readFileSync(path.join(d, 'font/OFL.txt'), 'utf8').replace(/--/g, '- -');
 const out = path.join(__dirname, 'dist'); fs.rmSync(out, { recursive: true, force: true }); fs.cpSync(path.join(__dirname, 'sito'), out, { recursive: true });
 const DESC = 'Un cane. Sei livelli. Troppi gatti. Gioco di piattaforme a fumetti, si gioca nel browser.', URL_SITO = process.env.URL_SITO || '';
